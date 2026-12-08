@@ -33,7 +33,7 @@ class MemoryStore(context: Context) {
             for (index in start until array.length()) {
                 val item = array.optJSONObject(index) ?: continue
                 val text = item.optString("text").trim()
-                if (text.isBlank() || text.length > MAX_FACT_LENGTH) continue
+                if (text.isBlank() || text.length > MemoryFactPolicy.MAX_FACT_LENGTH) continue
                 facts.add(
                     MemoryFact(
                         text = text,
@@ -117,6 +117,5 @@ class MemoryStore(context: Context) {
         private const val PREFERENCES_NAME = "osiris_long_term_memory"
         private const val KEY_FACTS = "facts"
         private const val MAX_FACTS = 50
-
     }
 }
