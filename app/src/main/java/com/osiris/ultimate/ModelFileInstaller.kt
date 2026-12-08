@@ -108,7 +108,9 @@ internal object ModelFileInstaller {
                     runCatching { unloadCurrent() }
                     if (target.exists()) target.delete()
                 }
-                var previousRestored = hadPreviousModel && target.exists() && !backup.exists()
+                // A file being present is not proof that the native runtime loaded it.
+                // Report restoration only after loadModel returns true.
+                var previousRestored = false
                 if (hadPreviousModel && backup.exists() && !target.exists()) {
                     if (backup.renameTo(target)) {
                         previousRestored = runCatching { loadModel(target.absolutePath) }.getOrDefault(false)

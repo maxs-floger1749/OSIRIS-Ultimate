@@ -57,6 +57,27 @@ class ModelFileInstallerTest {
     }
 
     @Test
+    fun thrownPreviousModelReloadIsNotReportedAsRestored() = withDirectory { directory ->
+        val target = File(directory, "model.gguf").apply { writeText("old-working-model") }
+        val loadedPaths = mutableListOf<String>()
+
+        val result = install(directory, target, load = { path ->
+            loadedPaths += File(path).readText()
+            if (loadedPaths.last() == "GGUFnew-model") {
+                false
+            } else {
+                throw IllegalStateException("previous model reload failed")
+            }
+        })
+
+        assertFalse(result.candidateLoaded)
+        assertFalse(result.previousModelRestored)
+        assertEquals("old-working-model", target.readText())
+        assertEquals(listOf("GGUFnew-model", "old-working-model"), loadedPaths)
+        assertNotNull(result.failureMessage)
+    }
+
+    @Test
     fun invalidHeaderDoesNotTouchPreviousModelOrRuntime() = withDirectory { directory ->
         val target = File(directory, "model.gguf").apply { writeText("old-working-model") }
         var unloadCalls = 0
