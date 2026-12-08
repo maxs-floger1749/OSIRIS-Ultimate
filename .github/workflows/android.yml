@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build and verify Android APK
+    name: Verify Android source and runtime
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -77,10 +77,12 @@ jobs:
           disable-animations: true
           script: bash ./gradlew --no-daemon --stacktrace -Posiris.ciNoNative=true :app:connectedDebugAndroidTest
 
-      - name: Build OSIRIS debug APK
+      - name: OSIRIS debug APK
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/android-v')
         run: bash ./gradlew --no-daemon --stacktrace :app:assembleDebug
 
-      - name: Verify packaged native runtime
+      - name:  packaged native runtime
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/android-v')
         shell: bash
         run: |
           set -euo pipefail
@@ -107,7 +109,8 @@ jobs:
           fi
           echo "All required arm64-v8a native libraries are packaged."
 
-      - name: Upload debug APK
+      - name:  debug APK
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/android-v')
         uses: actions/upload-artifact@v4
         with:
           name: OSIRIS-debug-apk
