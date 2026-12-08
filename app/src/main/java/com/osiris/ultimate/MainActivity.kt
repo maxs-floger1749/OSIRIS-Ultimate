@@ -35,6 +35,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private val executor = Executors.newSingleThreadExecutor()
     private lateinit var chatHistoryStore: ChatHistoryStore
     private lateinit var memoryStore: MemoryStore
+    private lateinit var coreDispatcher: AndroidCoreDispatcher
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var tts: TextToSpeech? = null
@@ -100,6 +101,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         chatHistoryStore = ChatHistoryStore(applicationContext)
         memoryStore = MemoryStore(applicationContext)
+        coreDispatcher = AndroidCoreDispatcher(
+            chatHandler = { text -> generate(buildModelInput(text)) },
+            csvHandler = { sourceName, csvText ->
+                CsvAnalyzer.analyze(sourceName, csvText).toDisplayText()
+            }
+        )
         val savedMessages = chatHistoryStore.load()
         if (savedMessages.isEmpty()) {
             addMessage(
@@ -519,17 +526,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
                 val csvText = bytes.toByteArray().toString(Charsets.UTF_8)
                 val displayName = uri.lastPathSegment?.substringAfterLast('/') ?: "selected.csv"
-                val request = AndroidCoreGateway.readCsvAnalysisRequest(
-                    AndroidCoreGateway.createCsvAnalysisRequest(displayName, csvText)
-                )
-                val report = CsvAnalyzer.analyze(request.sourceName, request.csvText)
-                val response = CoreProtocol.success(
-                    request.requestId,
-                    org.json.JSONObject().put("report", report.toDisplayText())
-                )
-                CoreProtocol.validateResponse(response)
-                    .getJSONObject("result")
-                    .getString("report")
+                val request = AndroidCoreGateway.createCsvAnalysisRequest(displayName, csvText)
+                val response = CoreProtocol.validateResponse(coreDispatcher.dispatch(request))
+                if (response.getString("status") == "error") {
+                    throw IllegalStateException(response.getJSONObject("error").getString("message"))
+                }
+                response.getJSONObject("result").getString("report")
             } catch (error: Exception) {
                 "Не удалось проанализировать CSV: ${error.message ?: "неизвестная ошибка"}"
             } catch (error: OutOfMemoryError) {
@@ -556,7 +558,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         executor.execute {
             val answer = try {
-                generate(buildModelInput(message))
+                val request = AndroidCoreGateway.createChatRequest(message)
+                val response = CoreProtocol.validateResponse(coreDispatcher.dispatch(request))
+                if (response.getString("status") == "error") {
+                    throw IllegalStateException(response.getJSONObject("error").getString("message"))
+                }
+                response.getJSONObject("result").getString("text")
             } catch (error: Exception) {
                 "Ошибка генерации: ${error.message}"
             } catch (error: UnsatisfiedLinkError) {
