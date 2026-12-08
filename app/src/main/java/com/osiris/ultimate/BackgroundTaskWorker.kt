@@ -127,16 +127,6 @@ class BackgroundTaskWorker(
         BackgroundTaskStore.Status.FAILED -> Result.failure()
     }
 
-    override fun onStopped() {
-        super.onStopped()
-        runCatching {
-            val taskId = inputData.getString(KEY_TASK_ID) ?: return@runCatching
-            if (store.get(taskId)?.status == BackgroundTaskStore.Status.RUNNING) {
-                store.transition(taskId, BackgroundTaskStore.Status.QUEUED)
-            }
-        }
-    }
-
     companion object {
         const val KEY_TASK_ID = "osiris.background.task_id"
         const val KEY_PROGRESS = "osiris.background.progress"
