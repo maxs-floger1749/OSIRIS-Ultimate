@@ -88,7 +88,13 @@ class BackgroundTaskWorker(
                 null -> Result.failure()
             }
         } catch (cancelled: CancellationException) {
-            // WorkManager cancellation and explicit user pause/cancel are not task failures.
+            // If WorkManager stops execution without an explicit user state change,
+            // leave the task resumable. Pause/cancel already changed the stored state.
+            runCatching {
+                if (store.get(taskId)?.status == BackgroundTaskStore.Status.RUNNING) {
+                    store.transition(taskId, BackgroundTaskStore.Status.QUEUED)
+                }
+            }
             throw cancelled
         } catch (_: RetryableTaskException) {
             val latest = store.get(taskId)
