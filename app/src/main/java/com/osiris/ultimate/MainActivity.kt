@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.os.Bundle
 import android.system.Os
 import android.os.Handler
@@ -405,64 +406,42 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             var result: String
 
             try {
-                val sourceName = Uri.decode(uri.lastPathSegment.orEmpty())
+                val sourceName = getDocumentDisplayName(uri)
                 val modelDescriptor = ModelCatalog.fromSourceName(sourceName)
                 val modelFile = File(filesDir, modelDescriptor.fileName)
                 val temporaryFile = File(filesDir, "${modelDescriptor.fileName}.tmp")
-                activeModelLabel = modelDescriptor.displayName
-
-                try {
-                    val input = contentResolver.openInputStream(uri)
-                        ?: throw IllegalStateException("Не удалось открыть файл.")
-
-                    input.use { source ->
-                        FileOutputStream(temporaryFile).use { output ->
-                            source.copyTo(output)
-                            // Flush model bytes before making the new file visible.
-                            output.fd.sync()
-                        }
-                    }
-
-                    if (temporaryFile.length() < modelDescriptor.minimumFileSizeBytes) {
-                        throw IllegalStateException(
-                            "Файл слишком мал для профиля ${modelDescriptor.displayName}."
-                        )
-                    }
-
-                    val hasGgufHeader = FileInputStream(temporaryFile).use { modelInput ->
-                        val magic = ByteArray(4)
-                        modelInput.read(magic) == magic.size &&
-                            magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
-                    }
-                    if (!hasGgufHeader) {
-                        throw IllegalStateException(
-                            "Файл не является моделью GGUF."
-                        )
-                    }
-
-                    // Both files live in filesDir: rename is an atomic replacement.
-                    // Do not delete the previous model before the new file is ready.
-                    Os.rename(temporaryFile.absolutePath, modelFile.absolutePath)
-                } finally {
-                    if (temporaryFile.exists()) {
-                        temporaryFile.delete()
-                    }
-                }
+                val backupFile = File(filesDir, "${modelDescriptor.fileName}.bak")
+                val previousModelLabel = activeModelLabel
 
                 mainHandler.post {
                     if (_binding != null && !closing) {
-                        binding.statusText.text = "OSIRIS • Загружаю $activeModelLabel..."
+                        binding.statusText.text = "OSIRIS • Проверяю ${modelDescriptor.displayName}..."
                     }
                 }
 
-                val success = modelRuntime.load(modelFile.absolutePath)
+                val input = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Не удалось открыть файл.")
 
-                if (success) {
-                    modelReady = true
+                val installResult = ModelFileInstaller.installAndLoad(
+                    source = input,
+                    target = modelFile,
+                    temporary = temporaryFile,
+                    backup = backupFile,
+                    minimumFileSizeBytes = modelDescriptor.minimumFileSizeBytes,
+                    unloadCurrent = modelRuntime::unload,
+                    loadModel = modelRuntime::load
+                )
+
+                modelReady = installResult.candidateLoaded || installResult.previousModelRestored
+                if (installResult.candidateLoaded) {
+                    activeModelLabel = modelDescriptor.displayName
                     result = "${modelDescriptor.displayName} успешно загружена. OSIRIS готов к работе, Мистер."
+                } else if (installResult.previousModelRestored) {
+                    activeModelLabel = previousModelLabel
+                    result = "Новая модель не загрузилась. Предыдущая рабочая модель восстановлена."
                 } else {
-                    modelReady = false
-                    result = "Не удалось загрузить модель. Проверьте GGUF-файл."
+                    activeModelLabel = "Модель не выбрана"
+                    result = "Не удалось загрузить модель. Предыдущая рабочая модель отсутствует."
                 }
             } catch (error: Exception) {
                 modelReady = false
@@ -486,6 +465,28 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+    }
+
+    private fun getDocumentDisplayName(uri: Uri): String {
+        val displayName = runCatching {
+            contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (column >= 0) cursor.getString(column) else null
+                } else {
+                    null
+                }
+            }
+        }.getOrNull()
+
+        return displayName?.takeIf { it.isNotBlank() }
+            ?: Uri.decode(uri.lastPathSegment.orEmpty())
     }
 
     private fun analyzeCsv(uri: Uri) {

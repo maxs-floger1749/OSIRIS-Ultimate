@@ -1,0 +1,85 @@
+package com.osiris.ultimate
+
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.nio.file.Files
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ModelFileInstallerTest {
+    @Test
+    fun successfulCandidateReplacesPreviousModel() = withDirectory { directory ->
+        val target = File(directory, "model.gguf").apply { writeText("old-working-model") }
+        val result = install(directory, target, load = { true })
+
+        assertTrue(result.candidateLoaded)
+        assertFalse(result.previousModelRestored)
+        assertEquals("GGUFnew-model", target.readText())
+        assertFalse(File(directory, "model.gguf.bak").exists())
+    }
+
+    @Test
+    fun failedCandidateRestoresAndReloadsPreviousModel() = withDirectory { directory ->
+        val target = File(directory, "model.gguf").apply { writeText("old-working-model") }
+        val loadedPaths = mutableListOf<String>()
+        val result = install(directory, target, load = { path ->
+            loadedPaths += File(path).readText()
+            loadedPaths.last() == "old-working-model"
+        })
+
+        assertFalse(result.candidateLoaded)
+        assertTrue(result.previousModelRestored)
+        assertEquals("old-working-model", target.readText())
+        assertEquals(listOf("GGUFnew-model", "old-working-model"), loadedPaths)
+        assertFalse(File(directory, "model.gguf.bak").exists())
+    }
+
+    @Test
+    fun invalidHeaderDoesNotTouchPreviousModelOrRuntime() = withDirectory { directory ->
+        val target = File(directory, "model.gguf").apply { writeText("old-working-model") }
+        var unloadCalls = 0
+        var loadCalls = 0
+
+        val failure = runCatching {
+            ModelFileInstaller.installAndLoad(
+                source = ByteArrayInputStream("NOPEcandidate".toByteArray()),
+                target = target,
+                temporary = File(directory, "model.gguf.tmp"),
+                backup = File(directory, "model.gguf.bak"),
+                minimumFileSizeBytes = 4,
+                unloadCurrent = { unloadCalls++ },
+                loadModel = { loadCalls++; true }
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is java.io.IOException)
+        assertEquals("old-working-model", target.readText())
+        assertEquals(0, unloadCalls)
+        assertEquals(0, loadCalls)
+    }
+
+    private fun install(
+        directory: File,
+        target: File,
+        load: (String) -> Boolean
+    ): ModelFileInstaller.Result = ModelFileInstaller.installAndLoad(
+        source = ByteArrayInputStream("GGUFnew-model".toByteArray()),
+        target = target,
+        temporary = File(directory, "model.gguf.tmp"),
+        backup = File(directory, "model.gguf.bak"),
+        minimumFileSizeBytes = 4,
+        unloadCurrent = {},
+        loadModel = load
+    )
+
+    private inline fun withDirectory(block: (File) -> Unit) {
+        val directory = Files.createTempDirectory("osiris-model-install").toFile()
+        try {
+            block(directory)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+}

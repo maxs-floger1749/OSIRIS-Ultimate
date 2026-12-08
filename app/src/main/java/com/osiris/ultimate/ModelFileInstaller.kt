@@ -1,0 +1,115 @@
+package com.osiris.ultimate
+
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
+
+/**
+ * Installs a candidate GGUF without sacrificing the last working model.
+ *
+ * The candidate is copied and structurally checked before the current file is
+ * moved aside. Runtime compatibility is then checked by the supplied loader.
+ * If candidate loading fails, the previous file is restored and reloaded.
+ */
+internal object ModelFileInstaller {
+    data class Result(
+        val candidateLoaded: Boolean,
+        val previousModelRestored: Boolean
+    )
+
+    fun installAndLoad(
+        source: InputStream,
+        target: File,
+        temporary: File,
+        backup: File,
+        minimumFileSizeBytes: Long,
+        unloadCurrent: () -> Unit,
+        loadModel: (String) -> Boolean
+    ): Result {
+        require(minimumFileSizeBytes >= 4L) { "Minimum GGUF size must be at least four bytes." }
+        val parent = target.absoluteFile.parentFile
+            ?: throw IOException("Model target has no parent directory.")
+        if (temporary.absoluteFile.parentFile != parent || backup.absoluteFile.parentFile != parent) {
+            throw IOException("Model staging files must share the target directory.")
+        }
+        if (!parent.exists() && !parent.mkdirs()) {
+            throw IOException("Unable to create model directory.")
+        }
+        if (temporary.exists() && !temporary.delete()) {
+            throw IOException("Unable to clear stale temporary model.")
+        }
+        if (backup.exists() && !backup.delete()) {
+            throw IOException("Unable to clear stale model backup.")
+        }
+
+        try {
+            source.use { input ->
+                FileOutputStream(temporary).use { output ->
+                    input.copyTo(output)
+                    output.fd.sync()
+                }
+            }
+
+            if (temporary.length() < minimumFileSizeBytes) {
+                throw IOException("Model file is smaller than the configured minimum.")
+            }
+            val validHeader = FileInputStream(temporary).use { input ->
+                val magic = ByteArray(4)
+                input.read(magic) == magic.size &&
+                    magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
+            }
+            if (!validHeader) throw IOException("Selected file is not a GGUF model.")
+
+            val hadPreviousModel = target.exists()
+            if (hadPreviousModel && !target.renameTo(backup)) {
+                throw IOException("Unable to preserve the previous model.")
+            }
+
+            var candidateInstalled = false
+            try {
+                unloadCurrent()
+                if (!temporary.renameTo(target)) {
+                    throw IOException("Unable to move the candidate model into place.")
+                }
+                candidateInstalled = true
+
+                if (loadModel(target.absolutePath)) {
+                    if (backup.exists()) backup.delete()
+                    return Result(candidateLoaded = true, previousModelRestored = false)
+                }
+
+                unloadCurrent()
+                if (target.exists() && !target.delete()) {
+                    throw IOException("Unable to remove the rejected candidate model.")
+                }
+                candidateInstalled = false
+
+                if (!hadPreviousModel) {
+                    return Result(candidateLoaded = false, previousModelRestored = false)
+                }
+                if (!backup.renameTo(target)) {
+                    throw IOException("Candidate failed and the previous model could not be restored.")
+                }
+                val restored = loadModel(target.absolutePath)
+                return Result(candidateLoaded = false, previousModelRestored = restored)
+            } catch (failure: Throwable) {
+                if (candidateInstalled) {
+                    runCatching { unloadCurrent() }
+                    if (target.exists()) target.delete()
+                }
+                if (hadPreviousModel && backup.exists() && !target.exists()) {
+                    if (backup.renameTo(target)) {
+                        runCatching { loadModel(target.absolutePath) }
+                    } else {
+                        failure.addSuppressed(IOException("Unable to restore the previous model backup."))
+                    }
+                }
+                throw failure
+            }
+        } finally {
+            if (temporary.exists()) temporary.delete()
+        }
+    }
+}
