@@ -23,6 +23,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.osiris.ultimate.databinding.ActivityMainBinding
 import java.io.File
 import java.io.FileOutputStream
+import java.io.ByteArrayOutputStream
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -63,6 +64,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             if (uri != null) {
                 copyAndLoadModel(uri)
             }
+        }
+
+    private val csvPicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri != null) analyzeCsv(uri)
         }
 
     private val speechRecognizer =
@@ -139,6 +145,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         binding.sendButton.setOnClickListener {
             val message = binding.messageInput.text.toString().trim()
             submitMessage(message)
+        }
+
+        binding.csvButton.setOnClickListener {
+            if (loading || generating || closing) return@setOnClickListener
+            csvPicker.launch(arrayOf("*/*"))
         }
 
         binding.voiceButton.setOnClickListener {
@@ -478,6 +489,57 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         "OSIRIS • Ожидаю модель"
                     }
 
+                    addMessage(result, false)
+                }
+            }
+        }
+    }
+
+    private fun analyzeCsv(uri: Uri) {
+        if (closing || loading || generating) return
+        binding.statusText.text = "OSIRIS • Анализирую CSV..."
+        binding.csvButton.isEnabled = false
+
+        executor.execute {
+            val result = try {
+                val bytes = ByteArrayOutputStream()
+                contentResolver.openInputStream(uri)?.use { input ->
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > CsvAnalyzer.MAX_INPUT_CHARS) {
+                            throw IllegalArgumentException("CSV превышает лимит 512 КиБ.")
+                        }
+                        bytes.write(buffer, 0, count)
+                    }
+                } ?: throw IllegalStateException("Не удалось открыть выбранный файл.")
+
+                val csvText = bytes.toByteArray().toString(Charsets.UTF_8)
+                val displayName = uri.lastPathSegment?.substringAfterLast('/') ?: "selected.csv"
+                val request = AndroidCoreGateway.readCsvAnalysisRequest(
+                    AndroidCoreGateway.createCsvAnalysisRequest(displayName, csvText)
+                )
+                val report = CsvAnalyzer.analyze(request.sourceName, request.csvText)
+                val response = CoreProtocol.success(
+                    request.requestId,
+                    org.json.JSONObject().put("report", report.toDisplayText())
+                )
+                CoreProtocol.validateResponse(response)
+                    .getJSONObject("result")
+                    .getString("report")
+            } catch (error: Exception) {
+                "Не удалось проанализировать CSV: ${error.message ?: "неизвестная ошибка"}"
+            } catch (error: OutOfMemoryError) {
+                "Недостаточно памяти для анализа CSV. Выберите файл меньшего размера."
+            }
+
+            mainHandler.post {
+                if (_binding != null && !closing) {
+                    binding.csvButton.isEnabled = true
+                    binding.statusText.text = "OSIRIS • Готов"
                     addMessage(result, false)
                 }
             }
