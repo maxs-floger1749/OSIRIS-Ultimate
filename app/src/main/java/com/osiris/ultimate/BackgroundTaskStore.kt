@@ -145,12 +145,23 @@ internal class BackgroundTaskStore(private val directory: File) {
     private fun readTasks(source: File): List<Task> {
         try {
             val array = JSONArray(source.readText(Charsets.UTF_8))
-            return (0 until array.length()).map { i ->
+            val tasks = (0 until array.length()).map { i ->
                 val o = array.getJSONObject(i)
                 Task(o.getString("id"), o.getString("title"), o.getString("goal"), o.getString("permissionScope"),
                     Status.valueOf(o.getString("status")), o.getInt("progress"), o.optString("currentStep", ""),
                     o.optString("output", ""), o.optInt("retryCount", 0), o.getLong("createdAtMillis"), o.getLong("updatedAtMillis"))
             }
+            require(tasks.map { it.id }.distinct().size == tasks.size) { "Duplicate task identifiers." }
+            tasks.forEach { task ->
+                require(task.id.isNotBlank() && task.id.length <= 128) { "Invalid task identifier." }
+                require(task.title.isNotBlank() && task.title.length <= 160) { "Invalid task title." }
+                require(task.goal.isNotBlank() && task.goal.length <= 8_000) { "Invalid task goal." }
+                require(task.permissionScope.isNotBlank() && task.permissionScope.length <= 2_000) { "Invalid task permission scope." }
+                require(task.progress in 0..100 && task.retryCount >= 0) { "Invalid task progress or retry count." }
+                require(task.currentStep.length <= 500 && task.output.length <= 20_000) { "Task metadata exceeds its size limit." }
+                require(task.createdAtMillis >= 0L && task.updatedAtMillis >= 0L) { "Invalid task timestamps." }
+            }
+            tasks
         } catch (e: JSONException) {
             throw IOException("Task store contains invalid data in " + source.name + ".", e)
         } catch (e: IllegalArgumentException) {

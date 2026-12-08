@@ -81,6 +81,21 @@ class BackgroundTaskStoreTest {
     }
 
     @Test
+    fun semanticallyInvalidPrimaryIsRecoveredFromValidBackup() = withDirectory { dir ->
+        val store = BackgroundTaskStore(dir)
+        val task = store.create("Recover", "Restore semantically valid backup", "Read only")
+        val primary = File(dir, "background_tasks.json")
+        assertTrue(primary.copyTo(File(dir, "background_tasks.json.bak")).exists())
+        primary.writeText(
+            """[{"id":"duplicate","title":"Bad","goal":"Bad","permissionScope":"Read","status":"QUEUED","progress":140,"createdAtMillis":1,"updatedAtMillis":1}]"""
+        )
+
+        val recovered = BackgroundTaskStore(dir).get(task.id)
+        assertEquals(task.id, recovered?.id)
+        assertTrue(runCatching { BackgroundTaskStore(dir).list() }.isSuccess)
+    }
+
+    @Test
     fun runningOnlyMutationsDoNotOverwritePausedOrTerminalTasks() = withDirectory { dir ->
         val store = BackgroundTaskStore(dir)
         val paused = store.create("Paused", "Do not mutate", "No external calls")
