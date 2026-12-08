@@ -67,7 +67,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     external fun loadModel(modelPath: String): Boolean
     external fun generate(input: String): String
-    external fun modelRuntime.unload()
+    external fun unloadModel()
 
     private val modelPicker =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -280,7 +280,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (handleMemoryCommand(chatInput.text)) return
 
         if (!modelReady) {
-            addMessage("Мистер, сначала загрузите модель Qwen.", false)
+            addMessage("Мистер, сначала загрузите OSIRIS Neural или резервную модель.", false)
             return
         }
 
@@ -459,7 +459,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
                 if (success) {
                     modelReady = true
-                    result = "Qwen успешно загружена. OSIRIS готов к работе, Мистер."
+                    result = "${modelDescriptor.displayName} успешно загружена. OSIRIS готов к работе, Мистер."
                 } else {
                     modelReady = false
                     result = "Не удалось загрузить модель. Проверьте GGUF-файл."
@@ -639,7 +639,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (nativeLoaded) {
             executor.execute {
                 try {
-                    unloadModel()
+                    modelRuntime.unload()
                 } catch (_: Throwable) {
                 }
             }
