@@ -19,6 +19,7 @@ internal class BackgroundTaskStore(private val directory: File) {
 
     private val file = File(directory, "background_tasks.json")
     private val temp = File(directory, "background_tasks.json.tmp")
+    private val restoreTemp = File(directory, "background_tasks.json.restore")
     private val backup = File(directory, "background_tasks.json.bak")
 
     init {
@@ -48,7 +49,7 @@ internal class BackgroundTaskStore(private val directory: File) {
         val index = tasks.indexOfFirst { it.id == id }
         require(index >= 0) { "Task not found." }
         val old = tasks[index]
-        require(allowed(old.status, status)) { "Invalid task transition: ${old.status} -> $status" }
+        require(allowed(old.status, status)) { "Invalid task transition: \${old.status} -> $status" }
         val updated = old.copy(
             status = status,
             progress = if (status == Status.COMPLETED) 100 else old.progress,
@@ -74,6 +75,27 @@ internal class BackgroundTaskStore(private val directory: File) {
         return updated
     }
 
+    /** Atomically completes a task only if it is still RUNNING. */
+    @Synchronized
+    fun completeIfRunning(id: String): Task? = mutateRunning(id) { old ->
+        old.copy(status = Status.COMPLETED, progress = 100, updatedAtMillis = System.currentTimeMillis())
+    }
+
+    /** Atomically records a terminal failure only if it is still RUNNING. */
+    @Synchronized
+    fun failIfRunning(id: String, step: String, output: String): Task? {
+        require(step.length <= 500 && output.length <= 20_000)
+        return mutateRunning(id) { old ->
+            old.copy(status = Status.FAILED, currentStep = step, output = output, updatedAtMillis = System.currentTimeMillis())
+        }
+    }
+
+    /** Atomically makes an interrupted/retryable task eligible for another worker attempt. */
+    @Synchronized
+    fun requeueIfRunning(id: String): Task? = mutateRunning(id) { old ->
+        old.copy(status = Status.QUEUED, retryCount = old.retryCount + 1, updatedAtMillis = System.currentTimeMillis())
+    }
+
     /** Requeue RUNNING records after process death; workers must be idempotent. */
     @Synchronized
     fun recoverInterruptedTasks(): List<Task> {
@@ -82,6 +104,18 @@ internal class BackgroundTaskStore(private val directory: File) {
         }
         write(tasks)
         return tasks.filter { it.status == Status.QUEUED }.sortedByDescending { it.createdAtMillis }
+    }
+
+    private fun mutateRunning(id: String, transform: (Task) -> Task): Task? {
+        val tasks = readAll().toMutableList()
+        val index = tasks.indexOfFirst { it.id == id }
+        require(index >= 0) { "Task not found." }
+        val old = tasks[index]
+        if (old.status != Status.RUNNING) return null
+        val updated = transform(old)
+        tasks[index] = updated
+        write(tasks)
+        return updated
     }
 
     private fun allowed(from: Status, to: Status): Boolean = when (from) {
@@ -93,9 +127,24 @@ internal class BackgroundTaskStore(private val directory: File) {
     }
 
     private fun readAll(): List<Task> {
-        if (!file.exists()) return emptyList()
+        if (!file.exists()) {
+            if (!backup.exists()) return emptyList()
+            return readTasks(backup).also { restoreBackupAsPrimary() }
+        }
+
+        return try {
+            readTasks(file)
+        } catch (primaryFailure: IOException) {
+            if (!backup.exists()) throw primaryFailure
+            val recovered = readTasks(backup)
+            restoreBackupAsPrimary()
+            recovered
+        }
+    }
+
+    private fun readTasks(source: File): List<Task> {
         try {
-            val array = JSONArray(file.readText(Charsets.UTF_8))
+            val array = JSONArray(source.readText(Charsets.UTF_8))
             return (0 until array.length()).map { i ->
                 val o = array.getJSONObject(i)
                 Task(o.getString("id"), o.getString("title"), o.getString("goal"), o.getString("permissionScope"),
@@ -103,10 +152,24 @@ internal class BackgroundTaskStore(private val directory: File) {
                     o.optString("output", ""), o.optInt("retryCount", 0), o.getLong("createdAtMillis"), o.getLong("updatedAtMillis"))
             }
         } catch (e: JSONException) {
-            throw IOException("Task store contains invalid data.", e)
+            throw IOException("Task store contains invalid data in \${source.name}.", e)
         } catch (e: IllegalArgumentException) {
-            throw IOException("Task store contains an unknown status.", e)
+            throw IOException("Task store contains an unknown status in \${source.name}.", e)
         }
+    }
+
+    /**
+     * Restore through a staging file. Keep the backup until the primary file has
+     * been replaced successfully, so another interruption remains recoverable.
+     */
+    private fun restoreBackupAsPrimary() {
+        if (restoreTemp.exists() && !restoreTemp.delete()) {
+            throw IOException("Unable to clear task restore staging file.")
+        }
+        backup.copyTo(restoreTemp, overwrite = true)
+        FileOutputStream(restoreTemp, true).use { it.fd.sync() }
+        if (file.exists() && !file.delete()) throw IOException("Unable to replace damaged task data.")
+        if (!restoreTemp.renameTo(file)) throw IOException("Unable to restore task data from backup.")
     }
 
     private fun write(tasks: List<Task>) {

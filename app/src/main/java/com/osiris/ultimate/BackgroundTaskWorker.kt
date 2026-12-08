@@ -56,13 +56,12 @@ class BackgroundTaskWorker(
 
         val processor = (applicationContext as? OsirisApplication)?.taskProcessor
         if (processor == null) {
-            // Do not overwrite a concurrent user pause/cancel with a failure.
-            val latest = store.get(taskId) ?: return Result.failure()
-            if (latest.status != BackgroundTaskStore.Status.RUNNING) return resultForStatus(latest.status)
-            store.updateProgress(taskId, latest.progress, "Execution engine unavailable",
-                "No BackgroundTaskProcessor is configured in this app build.")
-            store.transition(taskId, BackgroundTaskStore.Status.FAILED)
-            return Result.failure()
+            val failed = store.failIfRunning(
+                taskId,
+                "Execution engine unavailable",
+                "No BackgroundTaskProcessor is configured in this app build."
+            )
+            return if (failed != null) Result.failure() else resultForCurrentState(taskId)
         }
 
         return try {
@@ -78,10 +77,8 @@ class BackgroundTaskWorker(
             when (latest?.status) {
                 BackgroundTaskStore.Status.CANCELLED,
                 BackgroundTaskStore.Status.PAUSED -> Result.success()
-                BackgroundTaskStore.Status.RUNNING -> {
-                    store.transition(taskId, BackgroundTaskStore.Status.COMPLETED)
-                    Result.success()
-                }
+                BackgroundTaskStore.Status.RUNNING ->
+                    if (store.completeIfRunning(taskId) != null) Result.success() else resultForCurrentState(taskId)
                 BackgroundTaskStore.Status.COMPLETED -> Result.success()
                 BackgroundTaskStore.Status.QUEUED -> Result.retry()
                 BackgroundTaskStore.Status.FAILED -> Result.failure()
@@ -90,30 +87,21 @@ class BackgroundTaskWorker(
         } catch (cancelled: CancellationException) {
             // If WorkManager stops execution without an explicit user state change,
             // leave the task resumable. Pause/cancel already changed the stored state.
-            runCatching {
-                if (store.get(taskId)?.status == BackgroundTaskStore.Status.RUNNING) {
-                    store.transition(taskId, BackgroundTaskStore.Status.QUEUED)
-                }
-            }
+            runCatching { store.requeueIfRunning(taskId) }
             throw cancelled
         } catch (_: RetryableTaskException) {
-            val latest = store.get(taskId)
-            if (latest?.status == BackgroundTaskStore.Status.RUNNING) {
-                store.transition(taskId, BackgroundTaskStore.Status.QUEUED)
+            if (store.requeueIfRunning(taskId) != null) {
                 Result.retry()
             } else {
                 resultForCurrentState(taskId)
             }
         } catch (failure: Exception) {
-            val latest = store.get(taskId)
-            if (latest?.status == BackgroundTaskStore.Status.RUNNING) {
-                store.updateProgress(taskId, latest.progress, "Task failed",
-                    failure.message?.take(20_000) ?: failure.javaClass.simpleName)
-                store.transition(taskId, BackgroundTaskStore.Status.FAILED)
-                Result.failure()
-            } else {
-                resultForCurrentState(taskId)
-            }
+            val failed = store.failIfRunning(
+                taskId,
+                "Task failed",
+                failure.message?.take(20_000) ?: failure.javaClass.simpleName
+            )
+            if (failed != null) Result.failure() else resultForCurrentState(taskId)
         }
     }
 

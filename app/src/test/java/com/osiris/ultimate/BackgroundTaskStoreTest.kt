@@ -4,6 +4,7 @@ import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,6 +53,60 @@ class BackgroundTaskStoreTest {
     @Test
     fun permissionScopeIsRequired() = withDirectory { dir ->
         assertTrue(runCatching { BackgroundTaskStore(dir).create("Task", "Goal", " ") }.isFailure)
+    }
+
+    @Test
+    fun backupIsRestoredWhenPrimaryFileIsMissing() = withDirectory { dir ->
+        val store = BackgroundTaskStore(dir)
+        val task = store.create("Recover", "Restore from backup", "Read only")
+        val primary = File(dir, "background_tasks.json")
+        assertTrue(primary.renameTo(File(dir, "background_tasks.json.bak")))
+
+        val recovered = BackgroundTaskStore(dir).get(task.id)
+        assertEquals(task.id, recovered?.id)
+        assertTrue(primary.exists())
+    }
+
+    @Test
+    fun validBackupRecoversCorruptPrimaryFile() = withDirectory { dir ->
+        val store = BackgroundTaskStore(dir)
+        val task = store.create("Recover", "Restore valid backup", "Read only")
+        val primary = File(dir, "background_tasks.json")
+        assertTrue(primary.copyTo(File(dir, "background_tasks.json.bak")).exists())
+        primary.writeText("{broken-json")
+
+        val recovered = BackgroundTaskStore(dir).get(task.id)
+        assertEquals(task.id, recovered?.id)
+        assertTrue(runCatching { BackgroundTaskStore(dir).list() }.isSuccess)
+    }
+
+    @Test
+    fun runningOnlyMutationsDoNotOverwritePausedOrTerminalTasks() = withDirectory { dir ->
+        val store = BackgroundTaskStore(dir)
+        val paused = store.create("Paused", "Do not mutate", "No external calls")
+        store.transition(paused.id, BackgroundTaskStore.Status.PAUSED)
+        assertNull(store.failIfRunning(paused.id, "Failed", "Should not replace pause"))
+        assertNull(store.completeIfRunning(paused.id))
+        assertNull(store.requeueIfRunning(paused.id))
+        assertEquals(BackgroundTaskStore.Status.PAUSED, store.get(paused.id)?.status)
+    }
+
+    @Test
+    fun runningOnlyMutationsAtomicallySetExpectedStates() = withDirectory { dir ->
+        val store = BackgroundTaskStore(dir)
+        val completed = store.create("Complete", "Complete safely", "Local only")
+        store.transition(completed.id, BackgroundTaskStore.Status.RUNNING)
+        assertEquals(BackgroundTaskStore.Status.COMPLETED, store.completeIfRunning(completed.id)?.status)
+        assertEquals(100, store.get(completed.id)?.progress)
+
+        val failed = store.create("Fail", "Record failure", "Local only")
+        store.transition(failed.id, BackgroundTaskStore.Status.RUNNING)
+        assertEquals(BackgroundTaskStore.Status.FAILED, store.failIfRunning(failed.id, "Failed", "Reason")?.status)
+
+        val retry = store.create("Retry", "Requeue safely", "Local only")
+        store.transition(retry.id, BackgroundTaskStore.Status.RUNNING)
+        assertEquals(BackgroundTaskStore.Status.QUEUED, store.requeueIfRunning(retry.id)?.status)
+        assertEquals(1, store.get(retry.id)?.retryCount)
     }
 
     private inline fun withDirectory(block: (File) -> Unit) {
