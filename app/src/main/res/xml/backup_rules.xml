@@ -3,4 +3,7 @@
     <!-- Conversation history is private and stays on this device. -->
     <exclude domain="sharedpref" path="osiris_chat_history.xml" />
     <exclude domain="sharedpref" path="osiris_long_term_memory.xml" />
+    <!-- Large local model files must never be copied into device/cloud backups. -->
+    <exclude domain="file" path="qwen2.5-1.5b-instruct-q4_k_m.gguf" />
+    <exclude domain="file" path="qwen_model.tmp" />
 </full-backup-content>
