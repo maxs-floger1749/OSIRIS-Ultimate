@@ -23,6 +23,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.osiris.ultimate.databinding.ActivityMainBinding
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.ByteArrayOutputStream
 import java.util.Locale
