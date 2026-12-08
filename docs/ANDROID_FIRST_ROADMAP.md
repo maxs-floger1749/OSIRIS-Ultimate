@@ -51,13 +51,13 @@ Later work may add secure device sync, remote model providers, background voice,
 
 ## Current implementation snapshot
 
-The repository currently has an Android Kotlin UI with a prebuilt arm64-v8a JNI/llama.cpp runtime, local model selection, chat history, explicit local memory, speech input/output, versioned JSON contracts with a Python reference implementation, and a separately tested Python CSV Analyst.
+The repository currently has an Android Kotlin UI with a prebuilt arm64-v8a JNI/llama.cpp runtime, local model selection, chat history, explicit local memory, speech input/output, versioned JSON contracts with a Python reference implementation, an Android Core dispatcher, and an in-app Kotlin CSV Analyst workflow. Chat and CSV operations now pass through the Android dispatcher, and the model adapter plus bounded memory-context assembly are kept behind a chat service rather than embedded in UI rendering code.
 
 Not yet proven complete:
-- Android currently does not consume the shared v1 contract through a Kotlin Core boundary.
-- The Python Analyst is not yet integrated into the Android app.
-- The JNI/llama.cpp native source and reproducible native build are not present in the repository; the app currently packages prebuilt ARM64 shared libraries.
-- CI builds and statically verifies the APK, but cannot prove inference works on a physical device.
+- Cross-platform fixtures currently exercise the v1 request envelope; response fixtures and broader schema-conformance coverage still need to be added.
+- The Android CSV Analyst is a bounded Kotlin implementation. It is contract-routed, but it is not the same implementation as the separately tested Python Analyst; parity tests for shared CSV behavior remain future work.
+- The JNI/llama.cpp native source and reproducible native build are not present in the repository; the app currently packages prebuilt ARM64 shared libraries. Their provenance and rebuild process remain unresolved.
+- CI builds and statically verifies the production APK, but emulator smoke tests and packaging checks cannot prove inference works on physical ARM64 hardware.
 - Real-device install, model-load, inference, memory-restart, and voice tests still require a connected ARM64 Android device.
 
 These gaps are explicit Stage 1–3 work, not claims of completed functionality.
