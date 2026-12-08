@@ -266,9 +266,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val response = if (facts.isEmpty()) {
                 "Долговременная память пока пуста. Чтобы добавить факт, напишите: запомни: ..."
             } else {
-                "Сохранённые факты:\\n" + facts.mapIndexed { index, fact ->
+                "Сохранённые факты:\n" + facts.mapIndexed { index, fact ->
                     "${index + 1}. ${fact.text}"
-                }.joinToString("\\n")
+                }.joinToString("\n")
             }
             addMessage(response, false)
             return true
@@ -327,7 +327,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val candidate = if (accumulated.isEmpty()) {
                 "- ${fact.text}"
             } else {
-                accumulated + "\\n- ${fact.text}"
+                accumulated + "\n- ${fact.text}"
             }
             if (candidate.length <= MAX_MEMORY_CONTEXT_CHARS) candidate else accumulated
         }
