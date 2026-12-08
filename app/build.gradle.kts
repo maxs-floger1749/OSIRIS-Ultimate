@@ -42,6 +42,9 @@ android {
         viewBinding = true
     }
 
+    // Consume the same versioned protocol fixtures as the Python reference core.
+    sourceSets.getByName("test").resources.srcDir("../shared/contracts/v1/fixtures")
+
     signingConfigs {
         if (hasValidSigningProps) {
             create("release") {
