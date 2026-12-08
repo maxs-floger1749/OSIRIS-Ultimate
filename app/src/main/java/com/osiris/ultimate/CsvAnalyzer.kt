@@ -178,6 +178,7 @@ object CsvAnalyzer {
                     afterQuote && ch != delimiter && ch != '\r' && ch != '\n' && !ch.isWhitespace() ->
                         throw IllegalArgumentException("Лишние символы после закрывающей кавычки")
                     ch == '"' && cell.isEmpty() && !afterQuote -> quoted = true
+                    ch == '"' -> throw IllegalArgumentException("Кавычка внутри некавыченного поля CSV")
                     ch == delimiter -> finishCell()
                     ch == '\n' -> finishRow()
                     ch == '\r' -> {
