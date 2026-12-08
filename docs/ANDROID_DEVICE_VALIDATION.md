@@ -20,6 +20,8 @@ Record before testing:
 - [ ] Confirm the app launches and remains usable if JNI loading fails.
 - [ ] Confirm the status reports JNI connected on a supported device.
 - [ ] Select a known-compatible GGUF model through the document picker.
+- [ ] Confirm a non-GGUF file is rejected with a readable error.
+- [ ] Confirm replacing a previously installed model is atomic: an invalid or interrupted replacement must not delete the working model.
 - [ ] Confirm model copying/loading completes without freezing the UI.
 - [ ] Send a short Russian prompt and verify a non-empty generated response.
 - [ ] Background and resume the app after model load; confirm the session remains stable.
@@ -35,6 +37,7 @@ Record before testing:
 - [ ] Relaunch and verify the remaining facts persist.
 - [ ] Verify `/forget-all` clears the explicit memory.
 - [ ] Confirm history and memory are excluded from cloud backup and device transfer.
+- [ ] Confirm the GGUF model and temporary model file are excluded from cloud backup and device transfer.
 
 ## Voice
 
