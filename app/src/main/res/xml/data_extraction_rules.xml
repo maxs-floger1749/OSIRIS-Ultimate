@@ -4,6 +4,9 @@
         <!-- Do not upload private OSIRIS conversations to cloud backup. -->
         <exclude domain="sharedpref" path="osiris_chat_history.xml" />
         <exclude domain="sharedpref" path="osiris_long_term_memory.xml" />
+        <!-- Keep the multi-gigabyte local model out of cloud and device transfer. -->
+        <exclude domain="file" path="qwen2.5-1.5b-instruct-q4_k_m.gguf" />
+        <exclude domain="file" path="qwen_model.tmp" />
     </cloud-backup>
     <device-transfer>
         <!-- Keep the conversation transcript on the original device. -->
