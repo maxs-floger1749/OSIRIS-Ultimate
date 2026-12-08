@@ -102,8 +102,8 @@ object CsvAnalyzer {
                     max = sorted.last(),
                     mean = avg,
                     median = if (sorted.size % 2 == 1) sorted[sorted.size / 2]
-                    else (sorted[sorted.size / 2 - 1] + sorted[sorted.size / 2]) / 2.0,
-                    sampleStdDev = variance?.let(::sqrt)
+                    else sorted[sorted.size / 2 - 1] / 2.0 + sorted[sorted.size / 2] / 2.0,
+                    sampleStdDev = variance?.let { (scale * sqrt(it)).takeIf { value -> value.isFinite() } }
                 )
             } else {
                 val counts = present.groupingBy { it }.eachCount()

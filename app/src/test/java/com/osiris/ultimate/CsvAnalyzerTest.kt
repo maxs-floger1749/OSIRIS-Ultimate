@@ -45,7 +45,7 @@ class CsvAnalyzerTest {
 
     @Test
     fun computesFiniteStatisticsForLargeFiniteNumbers() {
-        val report = CsvAnalyzer.analyze("large-values.csv", "amount\\n1e308\\n1.1e308")
+        val report = CsvAnalyzer.analyze("large-values.csv", "amount\n1e308\n1.1e308")
         val column = report.columns.single()
         assertEquals("numeric", column.kind)
         assertTrue(column.mean!!.isFinite())
