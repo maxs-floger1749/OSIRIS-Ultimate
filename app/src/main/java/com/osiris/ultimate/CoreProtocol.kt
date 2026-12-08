@@ -84,10 +84,19 @@ object CoreProtocol {
         if (value.optString("schema_version") != SCHEMA_VERSION) {
             throw ProtocolException("unsupported schema_version")
         }
+        val status = value.opt("status")
+        val allowedKeys = if (status == "ok") {
+            setOf("schema_version", "request_id", "status", "result")
+        } else {
+            setOf("schema_version", "request_id", "status", "error")
+        }
+        if (value.keys().asSequence().any { it !in allowedKeys }) {
+            throw ProtocolException("response contains unknown envelope fields")
+        }
         validateRequestId(value.opt("request_id") as? String ?: "")
-        when (value.opt("status")) {
+        when (status) {
             "ok" -> {
-                if (!value.has("result") || value.has("error")) {
+                if (!value.has("result") || value.opt("result") === JSONObject.NULL || value.has("error")) {
                     throw ProtocolException("success response must contain only result")
                 }
             }
