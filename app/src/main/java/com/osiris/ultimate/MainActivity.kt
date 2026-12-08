@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.os.Bundle
 import android.system.Os
 import android.os.Handler
@@ -19,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -281,6 +283,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         if (handleMemoryCommand(chatInput.text)) return
 
+        if (handleDeviceAction(chatInput.text)) return
+
         if (!modelReady) {
             addMessage("Мистер, сначала загрузите OSIRIS Neural или резервную модель.", false)
             return
@@ -361,6 +365,36 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         return false
+    }
+
+
+    /**
+     * Device actions are deliberately allowlisted and always require a user
+     * confirmation. OSIRIS opens Android settings screens; it never toggles
+     * protected system state or invokes arbitrary intents from chat text.
+     */
+    private fun handleDeviceAction(message: String): Boolean {
+        val action = DeviceActionResolver.resolve(message) ?: return false
+        AlertDialog.Builder(this)
+            .setTitle("Открыть настройки телефона?")
+            .setMessage("OSIRIS откроет раздел «${action.displayName}». Изменения вы выполните самостоятельно.")
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Открыть") { _, _ ->
+                val intent = Intent(action.settingsAction)
+                try {
+                    startActivity(intent)
+                } catch (_: ActivityNotFoundException) {
+                    try {
+                        startActivity(Intent(Settings.ACTION_SETTINGS))
+                    } catch (error: Exception) {
+                        addMessage("Не удалось открыть настройки Android: ${error.message}", false)
+                    }
+                } catch (error: Exception) {
+                    addMessage("Не удалось открыть настройки Android: ${error.message}", false)
+                }
+            }
+            .show()
+        return true
     }
 
     private fun speak(text: String) {
