@@ -423,9 +423,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         }
                     }
 
-                    if (temporaryFile.length() < 100_000_000L) {
+                    if (temporaryFile.length() < modelDescriptor.minimumFileSizeBytes) {
                         throw IllegalStateException(
-                            "Файл слишком мал для этой модели."
+                            "Файл слишком мал для профиля ${modelDescriptor.displayName}."
                         )
                     }
 
