@@ -1,8 +1,0 @@
-{
-  "schema_version": "2.0",
-  "request_id": "fixture-chat-002",
-  "operation": "chat.send",
-  "payload": {
-    "text": "This request must be rejected"
-  }
-}

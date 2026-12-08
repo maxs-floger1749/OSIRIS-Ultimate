@@ -5,6 +5,7 @@ import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -34,6 +35,25 @@ class ModelFileInstallerTest {
         assertEquals("old-working-model", target.readText())
         assertEquals(listOf("GGUFnew-model", "old-working-model"), loadedPaths)
         assertFalse(File(directory, "model.gguf.bak").exists())
+    }
+
+    @Test
+    fun thrownCandidateLoadRestoresPreviousModelAndReportsIt() = withDirectory { directory ->
+        val target = File(directory, "model.gguf").apply { writeText("old-working-model") }
+        val loadedPaths = mutableListOf<String>()
+        val result = install(directory, target, load = { path ->
+            loadedPaths += File(path).readText()
+            if (loadedPaths.last() == "GGUFnew-model") {
+                throw IllegalStateException("native loader failed")
+            }
+            true
+        })
+
+        assertFalse(result.candidateLoaded)
+        assertTrue(result.previousModelRestored)
+        assertEquals("old-working-model", target.readText())
+        assertEquals(listOf("GGUFnew-model", "old-working-model"), loadedPaths)
+        assertNotNull(result.failureMessage)
     }
 
     @Test

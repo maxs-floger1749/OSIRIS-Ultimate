@@ -11,12 +11,13 @@ import java.io.InputStream
  *
  * The candidate is copied and structurally checked before the current file is
  * moved aside. Runtime compatibility is then checked by the supplied loader.
- * If candidate loading fails, the previous file is restored and reloaded.
+ * A failed load restores the previous file and reports whether it was reloaded.
  */
 internal object ModelFileInstaller {
     data class Result(
         val candidateLoaded: Boolean,
-        val previousModelRestored: Boolean
+        val previousModelRestored: Boolean,
+        val failureMessage: String? = null
     )
 
     fun installAndLoad(
@@ -87,26 +88,39 @@ internal object ModelFileInstaller {
                 candidateInstalled = false
 
                 if (!hadPreviousModel) {
-                    return Result(candidateLoaded = false, previousModelRestored = false)
+                    return Result(
+                        candidateLoaded = false,
+                        previousModelRestored = false,
+                        failureMessage = "Candidate model was rejected by the native runtime."
+                    )
                 }
                 if (!backup.renameTo(target)) {
                     throw IOException("Candidate failed and the previous model could not be restored.")
                 }
                 val restored = loadModel(target.absolutePath)
-                return Result(candidateLoaded = false, previousModelRestored = restored)
+                return Result(
+                    candidateLoaded = false,
+                    previousModelRestored = restored,
+                    failureMessage = "Candidate model was rejected by the native runtime."
+                )
             } catch (failure: Throwable) {
                 if (candidateInstalled) {
                     runCatching { unloadCurrent() }
                     if (target.exists()) target.delete()
                 }
+                var previousRestored = hadPreviousModel && target.exists() && !backup.exists()
                 if (hadPreviousModel && backup.exists() && !target.exists()) {
                     if (backup.renameTo(target)) {
-                        runCatching { loadModel(target.absolutePath) }
+                        previousRestored = runCatching { loadModel(target.absolutePath) }.getOrDefault(false)
                     } else {
                         failure.addSuppressed(IOException("Unable to restore the previous model backup."))
                     }
                 }
-                throw failure
+                return Result(
+                    candidateLoaded = false,
+                    previousModelRestored = previousRestored,
+                    failureMessage = failure.message ?: failure.javaClass.simpleName
+                )
             }
         } finally {
             if (temporary.exists()) temporary.delete()

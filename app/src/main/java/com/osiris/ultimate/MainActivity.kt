@@ -438,16 +438,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     result = "${modelDescriptor.displayName} успешно загружена. OSIRIS готов к работе, Мистер."
                 } else if (installResult.previousModelRestored) {
                     activeModelLabel = previousModelLabel
-                    result = "Новая модель не загрузилась. Предыдущая рабочая модель восстановлена."
+                    result = "Новая модель не загрузилась. Предыдущая рабочая модель восстановлена и активна."
                 } else {
+                    modelReady = false
                     activeModelLabel = "Модель не выбрана"
-                    result = "Не удалось загрузить модель. Предыдущая рабочая модель отсутствует."
+                    result = "Не удалось загрузить модель: ${installResult.failureMessage ?: "неизвестная ошибка"}"
                 }
             } catch (error: Exception) {
-                modelReady = false
                 result = "Ошибка загрузки: ${error.message}"
             } catch (error: UnsatisfiedLinkError) {
-                modelReady = false
                 result = "Ошибка JNI: ${error.message}"
             }
 
