@@ -43,7 +43,7 @@ class AndroidChatServiceTest {
     fun memoryContextIsBoundedAndPrefersMostRecentFacts() {
         val facts = listOf(
             MemoryFact("старый факт", 1L, 1L),
-            MemoryFact("X".repeat(3_400), 2L, 2L),
+            MemoryFact("X".repeat(3_470), 2L, 2L),
             MemoryFact("самый новый", 3L, 3L)
         )
         val input = MemoryContextBuilder.build("текущий вопрос", facts)
