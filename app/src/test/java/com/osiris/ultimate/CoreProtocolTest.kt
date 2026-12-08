@@ -32,6 +32,28 @@ class CoreProtocolTest {
     }
 
     @Test
+    fun acceptsTheSharedCrossPlatformRequestFixture() {
+        val fixture = javaClass.classLoader!!
+            .getResource("request-valid.json")!!
+            .readText()
+        val parsed = CoreProtocol.parseRequest(JSONObject(fixture))
+        assertEquals("fixture-chat-001", parsed.getString("request_id"))
+        assertEquals("Привет, OSIRIS", parsed.getJSONObject("payload").getString("text"))
+        assertTrue(parsed.getJSONObject("payload").has("client_extension"))
+        assertFalse(parsed.has("future_envelope_field"))
+    }
+
+    @Test
+    fun rejectsTheSharedUnsupportedVersionFixture() {
+        val fixture = javaClass.classLoader!!
+            .getResource("request-invalid-version.json")!!
+            .readText()
+        assertThrows(CoreProtocol.ProtocolException::class.java) {
+            CoreProtocol.parseRequest(JSONObject(fixture))
+        }
+    }
+
+    @Test
     fun rejectsUnsupportedSchemaAndMalformedIdentifiers() {
         val request = JSONObject()
             .put("schema_version", "2.0")
