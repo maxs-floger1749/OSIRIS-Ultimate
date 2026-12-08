@@ -24,7 +24,7 @@ internal object MemoryContextBuilder {
         val selectedFacts = mutableListOf<String>()
         facts.asReversed().forEach { fact ->
             val candidate = JSONArray().apply {
-                selectedFacts.forEach(::put)
+                selectedFacts.forEach { put(it) }
                 put(fact.text)
             }.toString()
             if (candidate.length <= MAX_CONTEXT_CHARS) selectedFacts.add(fact.text)
