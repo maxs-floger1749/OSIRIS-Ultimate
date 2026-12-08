@@ -234,10 +234,19 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun submitMessage(message: String) {
         if (message.isBlank() || closing) return
 
-        binding.messageInput.text.clear()
-        addMessage(message, true)
+        val chatInput = try {
+            AndroidCoreGateway.readChatRequest(
+                AndroidCoreGateway.createChatRequest(message)
+            )
+        } catch (error: CoreProtocol.ProtocolException) {
+            addMessage("Не удалось принять сообщение: ${error.message}", false)
+            return
+        }
 
-        if (handleMemoryCommand(message)) return
+        binding.messageInput.text.clear()
+        addMessage(chatInput.text, true)
+
+        if (handleMemoryCommand(chatInput.text)) return
 
         if (!modelReady) {
             addMessage("Мистер, сначала загрузите модель Qwen.", false)
@@ -249,7 +258,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             return
         }
 
-        generateAnswer(message)
+        generateAnswer(chatInput.text)
     }
 
     /**
