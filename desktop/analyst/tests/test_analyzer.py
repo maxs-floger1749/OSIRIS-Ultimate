@@ -39,6 +39,29 @@ class AnalyzerTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             analyze_csv("this-file-does-not-exist.csv")
 
+    def test_whitespace_in_headers_is_normalized(self) -> None:
+        path = self.write_csv(" name , score \nAlice,10\nBob,20\n")
+        report = analyze_csv(path)
+        self.assertEqual(report["columns"]["score"]["mean"], 15)
+        self.assertEqual(report["columns"]["name"]["unique"], 2)
+
+    def test_mixed_numeric_and_text_column_is_categorical(self) -> None:
+        path = self.write_csv("value\n10\nnot available\n20\n")
+        column = analyze_csv(path)["columns"]["value"]
+        self.assertEqual(column["kind"], "categorical")
+        self.assertEqual(column["count"], 3)
+        self.assertEqual(column["unique"], 3)
+
+    def test_duplicate_headers_after_trimming_are_rejected(self) -> None:
+        path = self.write_csv("score, score \n10,20\n")
+        with self.assertRaisesRegex(ValueError, "unique"):
+            analyze_csv(path)
+
+    def test_empty_header_is_rejected(self) -> None:
+        path = self.write_csv("name,\nAlice,10\n")
+        with self.assertRaisesRegex(ValueError, "must not be empty"):
+            analyze_csv(path)
+
 
 if __name__ == "__main__":
     unittest.main()
