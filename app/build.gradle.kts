@@ -77,6 +77,12 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            // Host-side emulator tests run on x86_64. The production APK keeps
+            // the ARM64 runtime; CI smoke builds omit native libraries because
+            // MainActivity already degrades safely when JNI is unavailable.
+            if (providers.gradleProperty("osiris.ciNoNative").orNull == "true") {
+                excludes += "**/*.so"
+            }
         }
 
         resources {
