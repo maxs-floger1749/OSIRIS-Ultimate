@@ -50,10 +50,13 @@ class MemoryStore(context: Context) {
 
     @Synchronized
     fun remember(rawText: String): RememberResult {
-        val fact = rawText.trim().replace(Regex("\\s+"), " ")
-        if (fact.isBlank()) return RememberResult.INVALID
-        if (fact.length > MAX_FACT_LENGTH) return RememberResult.TOO_LONG
-        if (SENSITIVE_PATTERN.containsMatchIn(fact)) return RememberResult.SENSITIVE
+        val fact = MemoryFactPolicy.normalize(rawText)
+        when (MemoryFactPolicy.validate(fact)) {
+            MemoryFactPolicy.Validation.INVALID -> return RememberResult.INVALID
+            MemoryFactPolicy.Validation.TOO_LONG -> return RememberResult.TOO_LONG
+            MemoryFactPolicy.Validation.SENSITIVE -> return RememberResult.SENSITIVE
+            MemoryFactPolicy.Validation.VALID -> Unit
+        }
 
         val now = System.currentTimeMillis()
         val facts = load().toMutableList()
@@ -114,11 +117,6 @@ class MemoryStore(context: Context) {
         private const val PREFERENCES_NAME = "osiris_long_term_memory"
         private const val KEY_FACTS = "facts"
         private const val MAX_FACTS = 50
-        private const val MAX_FACT_LENGTH = 500
 
-        // Never store obvious credentials or financial authentication data.
-        private val SENSITIVE_PATTERN = Regex(
-            "(?i)(password|парол[ья]|passcode|пин-код|pin\\s*code|api[_ -]?key|secret[_ -]?key|access[_ -]?token|токен доступа|cvv|cvc|номер карты|card number)"
-        )
     }
 }
