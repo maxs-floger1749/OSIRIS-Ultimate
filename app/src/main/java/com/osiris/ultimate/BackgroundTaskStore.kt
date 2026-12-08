@@ -161,7 +161,7 @@ internal class BackgroundTaskStore(private val directory: File) {
                 require(task.currentStep.length <= 500 && task.output.length <= 20_000) { "Task metadata exceeds its size limit." }
                 require(task.createdAtMillis >= 0L && task.updatedAtMillis >= 0L) { "Invalid task timestamps." }
             }
-            tasks
+            return tasks
         } catch (e: JSONException) {
             throw IOException("Task store contains invalid data in " + source.name + ".", e)
         } catch (e: IllegalArgumentException) {
