@@ -50,6 +50,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     @Volatile
     private var modelReady = false
 
+    private var activeModelLabel = "Модель не выбрана"
+
+    private val modelRuntime: LocalModelRuntime by lazy {
+        LlamaCppModelRuntime(::loadModel, ::generate, ::unloadModel)
+    }
+
     @Volatile
     private var loading = false
 
@@ -61,7 +67,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     external fun loadModel(modelPath: String): Boolean
     external fun generate(input: String): String
-    external fun unloadModel()
+    external fun modelRuntime.unload()
 
     private val modelPicker =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -106,7 +112,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         memoryStore = MemoryStore(applicationContext)
         chatService = AndroidChatService(
             loadFacts = memoryStore::load,
-            generate = ::generate
+            generate = modelRuntime::generate
         )
         coreDispatcher = AndroidCoreDispatcher(
             chatHandler = chatService::respond,
@@ -117,7 +123,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val savedMessages = chatHistoryStore.load()
         if (savedMessages.isEmpty()) {
             addMessage(
-                "Добро пожаловать, Мистер. Я OSIRIS. Нажмите на статус вверху, чтобы выбрать модель Qwen.",
+                "Добро пожаловать, Мистер. Я OSIRIS. Нажмите на статус вверху, чтобы выбрать OSIRIS Neural или резервную Qwen.",
                 false
             )
         } else {
@@ -203,7 +209,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     if (_binding != null && !closing) {
                         binding.statusText.text =
                             if (modelReady) {
-                                "OSIRIS • Qwen активна • Голос готов"
+                                "OSIRIS • $activeModelLabel • Голос готов"
                             } else {
                                 "OSIRIS • Голос готов"
                             }
@@ -399,12 +405,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             var result: String
 
             try {
-                val modelFile = File(
-                    filesDir,
-                    "qwen2.5-1.5b-instruct-q4_k_m.gguf"
-                )
-
-                val temporaryFile = File(filesDir, "qwen_model.tmp")
+                val sourceName = Uri.decode(uri.lastPathSegment.orEmpty())
+                val modelDescriptor = ModelCatalog.fromSourceName(sourceName)
+                val modelFile = File(filesDir, modelDescriptor.fileName)
+                val temporaryFile = File(filesDir, "${modelDescriptor.fileName}.tmp")
+                activeModelLabel = modelDescriptor.displayName
 
                 try {
                     val input = contentResolver.openInputStream(uri)
@@ -446,11 +451,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
                 mainHandler.post {
                     if (_binding != null && !closing) {
-                        binding.statusText.text = "OSIRIS • Загружаю Qwen..."
+                        binding.statusText.text = "OSIRIS • Загружаю $activeModelLabel..."
                     }
                 }
 
-                val success = loadModel(modelFile.absolutePath)
+                val success = modelRuntime.load(modelFile.absolutePath)
 
                 if (success) {
                     modelReady = true
@@ -472,7 +477,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             mainHandler.post {
                 if (_binding != null && !closing) {
                     binding.statusText.text = if (modelReady) {
-                        "OSIRIS • Qwen активна"
+                        "OSIRIS • $activeModelLabel"
                     } else {
                         "OSIRIS • Ожидаю модель"
                     }
