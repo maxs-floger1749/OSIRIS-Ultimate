@@ -9,8 +9,11 @@
         <exclude domain="file" path="qwen_model.tmp" />
     </cloud-backup>
     <device-transfer>
-        <!-- Keep the conversation transcript on the original device. -->
+        <!-- Keep private conversation and memory on the original device. -->
         <exclude domain="sharedpref" path="osiris_chat_history.xml" />
         <exclude domain="sharedpref" path="osiris_long_term_memory.xml" />
+        <!-- Large local model files must not be copied during device migration. -->
+        <exclude domain="file" path="qwen2.5-1.5b-instruct-q4_k_m.gguf" />
+        <exclude domain="file" path="qwen_model.tmp" />
     </device-transfer>
 </data-extraction-rules>
