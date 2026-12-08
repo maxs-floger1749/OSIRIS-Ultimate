@@ -9,6 +9,12 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      package_apk:
+        description: 'Build an APK only after implementation, audit, and source tests are complete'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -79,11 +85,11 @@ jobs:
 
       # APK packaging is opt-in; normal pushes run source checks and emulator smoke tests only.
       - name: Build OSIRIS debug APK
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.package_apk == true
         run: bash ./gradlew --no-daemon --stacktrace :app:assembleDebug
 
       - name: Verify packaged native runtime
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.package_apk == true
         shell: bash
         run: |
           set -euo pipefail
@@ -111,7 +117,7 @@ jobs:
           echo "All required arm64-v8a native libraries are packaged."
 
       - name: Upload debug APK
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.package_apk == true
         uses: actions/upload-artifact@v4
         with:
           name: OSIRIS-debug-apk
