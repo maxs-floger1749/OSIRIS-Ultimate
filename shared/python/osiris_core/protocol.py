@@ -30,6 +30,8 @@ def _json_object(value: Any, label: str) -> dict[str, Any]:
 
 def make_request(request_id: str, operation: str, payload: Mapping[str, Any]) -> dict[str, Any]:
     """Build a validated request envelope; payload is data, never executable code."""
+    if not isinstance(payload, Mapping):
+        raise ProtocolError("payload must be a mapping / JSON object")
     request = {
         "schema_version": SCHEMA_VERSION,
         "request_id": request_id,
