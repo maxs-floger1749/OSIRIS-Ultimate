@@ -36,13 +36,23 @@ def analyze_csv(path: str | Path, *, max_rows: int = 100_000) -> dict[str, Any]:
             dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
         except csv.Error:
             dialect = csv.excel
+
         reader = csv.DictReader(stream, dialect=dialect)
-        if not reader.fieldnames:
+        original_headers = reader.fieldnames
+        if not original_headers:
             raise ValueError("CSV must contain a header row")
 
-        columns = [name.strip() if name else "" for name in reader.fieldnames]
+        # Normalize headers before reading rows so whitespace does not make
+        # DictReader lookups silently return missing values.
+        columns = [name.strip() if name else "" for name in original_headers]
+        if any(not name for name in columns):
+            raise ValueError("CSV column names must not be empty")
+        if len(set(columns)) != len(columns):
+            raise ValueError("CSV column names must be unique after trimming whitespace")
+        reader.fieldnames = columns
+
         numeric_values: dict[str, list[float]] = {name: [] for name in columns}
-        categories: dict[str, Counter[str]] = {name: Counter() for name in columns}
+        observed_values: dict[str, Counter[str]] = {name: Counter() for name in columns}
         missing: Counter[str] = Counter()
         row_count = 0
 
@@ -56,19 +66,23 @@ def analyze_csv(path: str | Path, *, max_rows: int = 100_000) -> dict[str, Any]:
                 if not value:
                     missing[name] += 1
                     continue
+
+                observed_values[name][value] += 1
                 number = _number(value)
-                if number is None:
-                    categories[name][value] += 1
-                else:
+                if number is not None:
                     numeric_values[name].append(number)
 
     result_columns: dict[str, Any] = {}
     for name in columns:
         values = numeric_values[name]
-        if values:
+        observed_count = sum(observed_values[name].values())
+
+        # A mixed column is categorical: silently excluding its text cells
+        # from numeric statistics would produce misleading counts and means.
+        if observed_count > 0 and len(values) == observed_count:
             result_columns[name] = {
                 "kind": "numeric",
-                "count": len(values),
+                "count": observed_count,
                 "missing": missing[name],
                 "min": min(values),
                 "max": max(values),
@@ -79,12 +93,12 @@ def analyze_csv(path: str | Path, *, max_rows: int = 100_000) -> dict[str, Any]:
         else:
             result_columns[name] = {
                 "kind": "categorical",
-                "count": sum(categories[name].values()),
+                "count": observed_count,
                 "missing": missing[name],
-                "unique": len(categories[name]),
+                "unique": len(observed_values[name]),
                 "top_values": [
                     {"value": value, "count": count}
-                    for value, count in categories[name].most_common(10)
+                    for value, count in observed_values[name].most_common(10)
                 ],
             }
 
