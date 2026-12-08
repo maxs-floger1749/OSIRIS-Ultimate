@@ -33,6 +33,17 @@ class CsvAnalyzerTest {
     }
 
     @Test
+    fun ignoresUtf8BomAndDoesNotGuessDelimiterInsideQuotedHeader() {
+        val report = CsvAnalyzer.analyze(
+            "bom.csv",
+            "\uFEFF\"name, label\";value\n\"North, West\";2"
+        )
+        assertEquals("name, label", report.columns[0].name)
+        assertEquals("North, West", report.columns[0].topValues.first().first)
+        assertEquals("numeric", report.columns[1].kind)
+    }
+
+    @Test
     fun rejectsEmptyDuplicateAndOversizedInput() {
         assertThrows(IllegalArgumentException::class.java) {
             CsvAnalyzer.analyze("empty.csv", "  ")
