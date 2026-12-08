@@ -81,6 +81,16 @@
             android:inputType="text"/>
 
         <ImageButton
+            android:id="@+id/csvButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="6dp"
+            android:src="@android:drawable/ic_menu_upload"
+            android:contentDescription="Анализ CSV"
+            android:backgroundTint="#253D70"
+            android:tint="#FFFFFF"/>
+
+        <ImageButton
             android:id="@+id/voiceButton"
             android:layout_width="48dp"
             android:layout_height="48dp"
