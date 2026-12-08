@@ -13,7 +13,7 @@ internal object MemoryFactPolicy {
     }
 
     private val sensitivePattern = Regex(
-        "(?i)(password|парол[ья]|passcode|пин-код|pin\\s*code|api[_ -]?key|secret[_ -]?key|access[_ -]?token|токен доступа|cvv|cvc|номер карты|card number)"
+        "(?i)(password|парол[ья]|passcode|пин-код|pin\\s*code|api[_ -]?key|secret[_ -]?key|client[_ -]?secret|private[_ -]?key|приватн[а-яё]* ключ|access[_ -]?token|refresh[_ -]?token|bearer\\s+|токен доступа|секретн[а-яё]* ключ|cvv|cvc|номер карты|card number|bank card|банковск[а-яё]* карт)"
     )
 
     fun normalize(rawText: String): String =
