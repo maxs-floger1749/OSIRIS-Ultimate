@@ -42,6 +42,12 @@ jobs:
           assert config["max_position_embeddings"] >= 1024
           print("OSIRIS Neural config is structurally valid")
           PY
+      - name: Compile training package
+        run: python -m compileall -q models/osiris_neural/src
+      - name: Verify training CLI
+        env:
+          PYTHONPATH: models/osiris_neural/src
+        run: python -m osiris_neural.train --help
       - name: Run corpus safety tests
         env:
           PYTHONPATH: models/osiris_neural/src
