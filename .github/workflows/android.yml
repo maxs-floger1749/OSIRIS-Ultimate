@@ -63,6 +63,9 @@ jobs:
       - name: Run Android unit tests
         run: bash ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
 
+      - name: Run Android lint
+        run: bash ./gradlew --no-daemon --stacktrace :app:lintDebug
+
       - name: Run Android emulator smoke tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
