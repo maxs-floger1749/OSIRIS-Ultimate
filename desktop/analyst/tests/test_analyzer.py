@@ -52,6 +52,20 @@ class AnalyzerTests(unittest.TestCase):
         self.assertEqual(column["count"], 3)
         self.assertEqual(column["unique"], 3)
 
+
+    def test_formula_like_cells_are_data_not_executed(self) -> None:
+        path = self.write_csv('value\n"=1+1"\n"@SUM(A1:A2)"\n')
+        column = analyze_csv(path)["columns"]["value"]
+        self.assertEqual(column["kind"], "categorical")
+        self.assertEqual(column["count"], 2)
+        self.assertEqual(column["unique"], 2)
+
+    def test_empty_data_rows_are_reported(self) -> None:
+        path = self.write_csv("name,score\n,,\nAlice,\n")
+        report = analyze_csv(path)
+        self.assertEqual(report["row_count"], 2)
+        self.assertEqual(report["columns"]["score"]["missing"], 2)
+
     def test_duplicate_headers_after_trimming_are_rejected(self) -> None:
         path = self.write_csv("score, score \n10,20\n")
         with self.assertRaisesRegex(ValueError, "unique"):
