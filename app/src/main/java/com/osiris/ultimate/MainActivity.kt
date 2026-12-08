@@ -321,8 +321,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         if (lower == "/forget-all") {
-            memoryStore.clear()
-            addMessage("Все сохранённые факты удалены, Мистер.", false)
+            AlertDialog.Builder(this)
+                .setTitle("Очистить долговременную память?")
+                .setMessage("Все сохранённые факты OSIRIS будут удалены. Это действие нельзя отменить.")
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Очистить") { _, _ ->
+                    memoryStore.clear()
+                    addMessage("Все сохранённые факты удалены, Мистер.", false)
+                }
+                .show()
             return true
         }
 
