@@ -80,6 +80,57 @@ class ModelFileInstallerTest {
         assertEquals(0, loadCalls)
     }
 
+
+    @Test
+    fun interruptedInstallWithBackupOnlyRestoresPreviousModelBeforeNewInstall() = withDirectory { directory ->
+        val target = File(directory, "model.gguf")
+        val backup = File(directory, "model.gguf.bak").apply { writeText("old-working-model") }
+        val loaded = mutableListOf<String>()
+
+        val result = ModelFileInstaller.installAndLoad(
+            source = ByteArrayInputStream("GGUFnew-model".toByteArray()),
+            target = target,
+            temporary = File(directory, "model.gguf.tmp"),
+            backup = backup,
+            minimumFileSizeBytes = 4,
+            unloadCurrent = {},
+            loadModel = { path ->
+                loaded += File(path).readText()
+                true
+            }
+        )
+
+        assertTrue(result.candidateLoaded)
+        assertEquals(listOf("old-working-model", "GGUFnew-model"), loaded)
+        assertEquals("GGUFnew-model", target.readText())
+        assertFalse(backup.exists())
+    }
+
+    @Test
+    fun interruptedInstallWithCandidateAndBackupPrefersRecoveringPreviousModel() = withDirectory { directory ->
+        val target = File(directory, "model.gguf").apply { writeText("interrupted-candidate") }
+        val backup = File(directory, "model.gguf.bak").apply { writeText("old-working-model") }
+        val loaded = mutableListOf<String>()
+
+        val result = ModelFileInstaller.installAndLoad(
+            source = ByteArrayInputStream("GGUFnext-model".toByteArray()),
+            target = target,
+            temporary = File(directory, "model.gguf.tmp"),
+            backup = backup,
+            minimumFileSizeBytes = 4,
+            unloadCurrent = {},
+            loadModel = { path ->
+                loaded += File(path).readText()
+                true
+            }
+        )
+
+        assertTrue(result.candidateLoaded)
+        assertEquals(listOf("old-working-model", "GGUFnext-model"), loaded)
+        assertEquals("GGUFnext-model", target.readText())
+        assertFalse(backup.exists())
+    }
+
     private fun install(
         directory: File,
         target: File,

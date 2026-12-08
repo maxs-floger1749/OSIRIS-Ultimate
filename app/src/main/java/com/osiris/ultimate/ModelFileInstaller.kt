@@ -38,11 +38,11 @@ internal object ModelFileInstaller {
         if (!parent.exists() && !parent.mkdirs()) {
             throw IOException("Unable to create model directory.")
         }
+        // A backup means a previous install was interrupted after preserving the
+        // working model. Recover it before accepting or deleting any new candidate.
+        recoverInterruptedInstall(target, backup, unloadCurrent, loadModel)
         if (temporary.exists() && !temporary.delete()) {
             throw IOException("Unable to clear stale temporary model.")
-        }
-        if (backup.exists() && !backup.delete()) {
-            throw IOException("Unable to clear stale model backup.")
         }
 
         try {
@@ -103,7 +103,7 @@ internal object ModelFileInstaller {
                     previousModelRestored = restored,
                     failureMessage = "Candidate model was rejected by the native runtime."
                 )
-            } catch (failure: Throwable) {
+            } catch (failure: Exception) {
                 if (candidateInstalled) {
                     runCatching { unloadCurrent() }
                     if (target.exists()) target.delete()
@@ -124,6 +124,26 @@ internal object ModelFileInstaller {
             }
         } finally {
             if (temporary.exists()) temporary.delete()
+        }
+    }
+
+    private fun recoverInterruptedInstall(
+        target: File,
+        backup: File,
+        unloadCurrent: () -> Unit,
+        loadModel: (String) -> Boolean
+    ) {
+        if (!backup.exists()) return
+
+        unloadCurrent()
+        if (target.exists() && !target.delete()) {
+            throw IOException("Unable to remove an interrupted candidate model.")
+        }
+        if (!backup.renameTo(target)) {
+            throw IOException("Unable to restore the previous model after an interrupted installation.")
+        }
+        if (!loadModel(target.absolutePath)) {
+            throw IOException("Previous model file was recovered, but the native runtime could not reload it.")
         }
     }
 }
