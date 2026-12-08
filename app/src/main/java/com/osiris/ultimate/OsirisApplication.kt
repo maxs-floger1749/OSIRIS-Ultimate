@@ -2,7 +2,7 @@ package com.osiris.ultimate
 
 import android.app.Application
 
-class OsirisApplication : Application() {
+class OsirisApplication : Application() {\n    internal val taskStore: BackgroundTaskStore by lazy { BackgroundTaskStore(filesDir) }
     internal var taskProcessor: BackgroundTaskProcessor? = null
         private set
 

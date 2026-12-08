@@ -68,7 +68,7 @@ These gaps are explicit Stage 1–3 work, not claims of completed functionality.
 
 The first durable task-state component is implemented in `BackgroundTaskStore`. It stores each task's goal, explicit permission scope, status, progress, current step, output, retry count, and timestamps in a locally persisted JSON file using staged writes and a backup during replacement. It validates status transitions and requeues records marked RUNNING after process death. JVM tests cover persistence across store recreation, interrupted-task recovery, terminal-state protection, and mandatory permission scope.
 
-This is task-state persistence only. WorkManager scheduling, worker execution, notifications, pause/resume/cancel UI, network research, and automatic resumption are not yet integrated. The store must be connected to an idempotent scheduler before OSIRIS is described as executing background work.
+WorkManager wiring is now present: each task can be scheduled as unique work, optionally constrained to a connected network, with exponential retry backoff. The worker persists progress and maps pause, resume, cancel, retryable failure, and terminal failure to the task state machine. The Application owns one shared task-store instance for scheduler and workers in the app process. A `BackgroundTaskProcessor` interface is the execution boundary; no production processor is registered yet, so queued tasks must not be presented as AI work already running. Long-running foreground execution, notifications, user-facing task controls, and process-restart rescheduling still need integration.
 
 ## Interaction model — proactive continuous dialogue and ongoing work
 

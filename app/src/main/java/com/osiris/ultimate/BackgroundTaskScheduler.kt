@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 internal class BackgroundTaskScheduler(context: Context) {
     private val appContext = context.applicationContext
     private val workManager = WorkManager.getInstance(appContext)
-    private val store = BackgroundTaskStore(appContext.filesDir)
+    private val store = (appContext as OsirisApplication).taskStore
 
     fun enqueue(taskId: String, requiresNetwork: Boolean = false) {
         val constraints = Constraints.Builder()

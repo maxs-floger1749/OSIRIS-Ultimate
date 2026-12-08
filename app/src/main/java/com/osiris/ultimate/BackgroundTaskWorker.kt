@@ -17,7 +17,7 @@ class BackgroundTaskWorker(
     appContext: Context,
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
-    private val store by lazy { BackgroundTaskStore(applicationContext.filesDir) }
+    private val store by lazy { (applicationContext as OsirisApplication).taskStore }
 
     override suspend fun doWork(): Result {
         val taskId = inputData.getString(KEY_TASK_ID) ?: return Result.failure()
