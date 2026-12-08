@@ -28,7 +28,7 @@ class AndroidChatServiceTest {
     }
 
     @Test
-    fun doesNotAddMemoryMarkupWhenThereAreNoFacts() {
+    fun doesNotAddContextMarkupWhenThereAreNoFactsOrHistory() {
         val service = AndroidChatService(
             loadFacts = { emptyList() },
             generate = { input ->
@@ -52,5 +52,40 @@ class AndroidChatServiceTest {
         assertTrue(input.contains("самый новый"))
         assertFalse(input.contains("старый факт"))
         assertTrue(input.contains("текущий вопрос"))
+    }
+
+    @Test
+    fun includesRecentConversationAndDoesNotDuplicateCurrentTurn() {
+        val history = listOf(
+            ChatMessage(ChatMessage.ROLE_USER, "Меня зовут Алексей", 1L),
+            ChatMessage(ChatMessage.ROLE_ASSISTANT, "Приятно познакомиться", 2L),
+            ChatMessage(ChatMessage.ROLE_USER, "Что ты обо мне помнишь?", 3L)
+        )
+        var modelInput = ""
+        val service = AndroidChatService(
+            loadFacts = { emptyList() },
+            loadRecentMessages = { history },
+            generate = { input -> modelInput = input; "ответ" }
+        )
+
+        service.respond("Что ты обо мне помнишь?")
+
+        assertTrue(modelInput.contains("Меня зовут Алексей"))
+        assertTrue(modelInput.contains("Приятно познакомиться"))
+        assertTrue(modelInput.contains("Текущий запрос пользователя"))
+        assertEquals(1, Regex("Что ты обо мне помнишь\\?").findAll(modelInput).count())
+    }
+
+    @Test
+    fun conversationContextIsBoundedAndKeepsNewestTurns() {
+        val history = (0 until 20).map { index ->
+            ChatMessage(ChatMessage.ROLE_USER, "Сообщение-$index " + "x".repeat(1_200), index.toLong())
+        }
+        val input = ConversationContextBuilder.build("новый вопрос", history)
+
+        assertTrue(input.length < 5_000)
+        assertTrue(input.contains("Сообщение-19"))
+        assertFalse(input.contains("Сообщение-0"))
+        assertTrue(input.contains("новый вопрос"))
     }
 }
