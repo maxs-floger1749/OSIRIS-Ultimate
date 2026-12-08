@@ -33,6 +33,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private val executor = Executors.newSingleThreadExecutor()
     private lateinit var chatHistoryStore: ChatHistoryStore
+    private lateinit var memoryStore: MemoryStore
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var tts: TextToSpeech? = null
@@ -92,6 +93,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         setContentView(binding.root)
 
         chatHistoryStore = ChatHistoryStore(applicationContext)
+        memoryStore = MemoryStore(applicationContext)
         val savedMessages = chatHistoryStore.load()
         if (savedMessages.isEmpty()) {
             addMessage(
@@ -235,6 +237,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         binding.messageInput.text.clear()
         addMessage(message, true)
 
+        if (handleMemoryCommand(message)) return
+
         if (!modelReady) {
             addMessage("Мистер, сначала загрузите модель Qwen.", false)
             return
@@ -246,6 +250,100 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         generateAnswer(message)
+    }
+
+    /**
+     * Memory is deliberately explicit: arbitrary chat text is never saved as a fact.
+     * Supported commands: "запомни: ...", "забудь: ...", "память",
+     * "/remember ...", "/forget ...", "/memory", and "/forget-all".
+     */
+    private fun handleMemoryCommand(message: String): Boolean {
+        val normalized = message.trim()
+        val lower = normalized.lowercase(Locale.ROOT)
+
+        if (lower == "память" || lower == "/memory") {
+            val facts = memoryStore.load()
+            val response = if (facts.isEmpty()) {
+                "Долговременная память пока пуста. Чтобы добавить факт, напишите: запомни: ..."
+            } else {
+                "Сохранённые факты:\\n" + facts.mapIndexed { index, fact ->
+                    "${index + 1}. ${fact.text}"
+                }.joinToString("\\n")
+            }
+            addMessage(response, false)
+            return true
+        }
+
+        if (lower == "/forget-all") {
+            memoryStore.clear()
+            addMessage("Все сохранённые факты удалены, Мистер.", false)
+            return true
+        }
+
+        val rememberValue = when {
+            lower.startsWith("запомни:") -> normalized.substringAfter(':').trim()
+            lower.startsWith("/remember ") -> normalized.substringAfter(' ').trim()
+            else -> null
+        }
+        if (rememberValue != null) {
+            when (memoryStore.remember(rememberValue)) {
+                MemoryStore.RememberResult.SAVED ->
+                    addMessage("Запомнил и сохранил локально, Мистер.", false)
+                MemoryStore.RememberResult.UPDATED ->
+                    addMessage("Обновил этот факт в долговременной памяти.", false)
+                MemoryStore.RememberResult.INVALID ->
+                    addMessage("Не вижу текста факта. Пример: запомни: предпочитаю краткие ответы.", false)
+                MemoryStore.RememberResult.TOO_LONG ->
+                    addMessage("Факт слишком длинный. Ограничение — 500 символов.", false)
+                MemoryStore.RememberResult.SENSITIVE ->
+                    addMessage("Не сохраняю пароли, ключи, токены и платёжные данные.", false)
+            }
+            return true
+        }
+
+        val forgetValue = when {
+            lower.startsWith("забудь:") -> normalized.substringAfter(':').trim()
+            lower.startsWith("/forget ") -> normalized.substringAfter(' ').trim()
+            else -> null
+        }
+        if (forgetValue != null) {
+            val removed = memoryStore.forget(forgetValue)
+            addMessage(
+                if (removed) "Удалил совпадающий факт из памяти."
+                else "Не нашёл такой факт в долговременной памяти.",
+                false
+            )
+            return true
+        }
+
+        return false
+    }
+
+    private fun buildModelInput(message: String): String {
+        val facts = memoryStore.load()
+        if (facts.isEmpty()) return message
+
+        val memoryContext = facts.asReversed().fold("") { accumulated, fact ->
+            val candidate = if (accumulated.isEmpty()) {
+                "- ${fact.text}"
+            } else {
+                accumulated + "\\n- ${fact.text}"
+            }
+            if (candidate.length <= MAX_MEMORY_CONTEXT_CHARS) candidate else accumulated
+        }
+        if (memoryContext.isBlank()) return message
+
+        return """
+            Контекст долговременной памяти пользователя (факты явно сохранены им):
+            $memoryContext
+
+            Используй эти факты только когда они относятся к вопросу. Не выдумывай
+            дополнительные сведения и не утверждай, что помнишь то, чего нет в списке.
+            Если факт не относится к запросу, игнорируй его.
+
+            Сообщение пользователя:
+            $message
+        """.trimIndent()
     }
 
     private fun speak(text: String) {
@@ -381,7 +479,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         executor.execute {
             val answer = try {
-                generate(message)
+                generate(buildModelInput(message))
             } catch (error: Exception) {
                 "Ошибка генерации: ${error.message}"
             } catch (error: UnsatisfiedLinkError) {
@@ -455,6 +553,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun dp(value: Int): Int {
         return (value * resources.displayMetrics.density).toInt()
+    }
+
+    companion object {
+        private const val MAX_MEMORY_CONTEXT_CHARS = 3500
     }
 
     override fun onDestroy() {
