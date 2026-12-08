@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build and verify Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -65,6 +65,33 @@ jobs:
 
       - name: Build OSIRIS debug APK
         run: bash ./gradlew --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Verify packaged native runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          echo "Verifying APK: $APK"
+          unzip -l "$APK" > apk-files.txt
+          for library in \
+            libc++_shared.so \
+            libggml-base.so \
+            libggml-cpu.so \
+            libggml.so \
+            libllama-common.so \
+            libllama.so \
+            libosiris_jni.so; do
+            if ! grep -Fq "lib/arm64-v8a/$library" apk-files.txt; then
+              echo "::error::Missing arm64-v8a native library: $library"
+              exit 1
+            fi
+          done
+          if grep -Eq 'lib/(armeabi-v7a|x86|x86_64)/' apk-files.txt; then
+            echo "::error::Unexpected ABI packaged without a matching native runtime"
+            exit 1
+          fi
+          echo "All required arm64-v8a native libraries are packaged."
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
