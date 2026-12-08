@@ -88,7 +88,7 @@
             android:src="@android:drawable/ic_menu_upload"
             android:contentDescription="Анализ CSV"
             android:backgroundTint="#253D70"
-            android:tint="#FFFFFF"/>
+            app:tint="#FFFFFF"/>
 
         <ImageButton
             android:id="@+id/voiceButton"
@@ -98,7 +98,7 @@
             android:src="@android:drawable/ic_btn_speak_now"
             android:contentDescription="Голосовой ввод"
             android:backgroundTint="#252530"
-            android:tint="#FFFFFF"/>
+            app:tint="#FFFFFF"/>
 
         <ImageButton
             android:id="@+id/sendButton"
@@ -108,7 +108,7 @@
             android:src="@android:drawable/ic_menu_send"
             android:contentDescription="Отправить"
             android:backgroundTint="#253D70"
-            android:tint="#FFFFFF"/>
+            app:tint="#FFFFFF"/>
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>
