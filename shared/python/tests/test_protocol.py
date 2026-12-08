@@ -1,4 +1,6 @@
+import json
 import unittest
+from pathlib import Path
 
 from osiris_core import ProtocolError, make_error, make_request, make_response, parse_request
 
@@ -16,6 +18,27 @@ class ProtocolTests(unittest.TestCase):
     def test_unknown_payload_fields_are_preserved(self):
         request = make_request("r1", "chat.send", {"text": "hello", "extension": 1})
         self.assertEqual(request["payload"]["extension"], 1)
+
+    def test_shared_contract_fixture_is_accepted(self):
+        fixture_path = (
+            Path(__file__).resolve().parents[2]
+            / "contracts" / "v1" / "fixtures" / "request-valid.json"
+        )
+        request = json.loads(fixture_path.read_text(encoding="utf-8"))
+        parsed = parse_request(request)
+        self.assertEqual(parsed["request_id"], "fixture-chat-001")
+        self.assertEqual(parsed["payload"]["text"], "Привет, OSIRIS")
+        self.assertIn("client_extension", parsed["payload"])
+        self.assertNotIn("future_envelope_field", parsed)
+
+    def test_shared_unsupported_version_fixture_is_rejected(self):
+        fixture_path = (
+            Path(__file__).resolve().parents[2]
+            / "contracts" / "v1" / "fixtures" / "request-invalid-version.json"
+        )
+        request = json.loads(fixture_path.read_text(encoding="utf-8"))
+        with self.assertRaises(ProtocolError):
+            parse_request(request)
 
     def test_rejects_unsupported_schema(self):
         with self.assertRaises(ProtocolError):
