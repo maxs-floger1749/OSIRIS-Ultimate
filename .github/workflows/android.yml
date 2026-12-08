@@ -71,7 +71,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
-          script: bash ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
+          script: bash ./gradlew --no-daemon --stacktrace -Posiris.ciNoNative=true :app:connectedDebugAndroidTest
 
       - name: Build OSIRIS debug APK
         run: bash ./gradlew --no-daemon --stacktrace :app:assembleDebug
