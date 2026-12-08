@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.system.Os
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognizerIntent
@@ -411,6 +412,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     input.use { source ->
                         FileOutputStream(temporaryFile).use { output ->
                             source.copyTo(output)
+                            // Flush model bytes before making the new file visible.
+                            output.fd.sync()
                         }
                     }
 
@@ -420,17 +423,20 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         )
                     }
 
-                    if (modelFile.exists() && !modelFile.delete()) {
+                    val hasGgufHeader = FileInputStream(temporaryFile).use { modelInput ->
+                        val magic = ByteArray(4)
+                        modelInput.read(magic) == magic.size &&
+                            magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
+                    }
+                    if (!hasGgufHeader) {
                         throw IllegalStateException(
-                            "Не удалось заменить старую модель."
+                            "Файл не является моделью GGUF."
                         )
                     }
 
-                    if (!temporaryFile.renameTo(modelFile)) {
-                        throw IllegalStateException(
-                            "Не удалось сохранить модель."
-                        )
-                    }
+                    // Both files live in filesDir: rename is an atomic replacement.
+                    // Do not delete the previous model before the new file is ready.
+                    Os.rename(temporaryFile.absolutePath, modelFile.absolutePath)
                 } finally {
                     if (temporaryFile.exists()) {
                         temporaryFile.delete()
