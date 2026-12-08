@@ -99,3 +99,10 @@ OSIRIS must behave as a conversational partner and task-running assistant, not a
 - A demo proves the full loop: user assigns a task → OSIRIS confirms scope and plan → continues safe work → reports progress → asks only when blocked or approval is required → presents a tested result.
 
 This interaction model is a product requirement for the Android assistant. It does not imply that the current build already implements autonomous background execution or proactive notifications; those capabilities must be implemented and validated before being marked complete.
+
+
+## First-party model track — OSIRIS Neural
+
+OSIRIS Neural is a separate first-party model project under `models/osiris_neural`. Its initial experimental profile is a small Llama-compatible decoder Transformer initialized from random weights, with an independently trained byte-level BPE tokenizer and a supervised training pipeline. The Android app now has a model-runtime interface and a model catalog: a selected GGUF whose document name contains `osiris_neural` or `osiris-neural` is stored separately as `osiris_neural.gguf`; other names retain the legacy Qwen fallback path. Both currently use the existing llama.cpp JNI runtime adapter.
+
+**Not yet complete:** no OSIRIS Neural weights have been trained, exported, quantized, or shipped. The training pipeline has corpus validation tests and CI, but a full training run, tokenizer/model quality evaluation, GGUF conversion, and physical ARM64 inference test remain outstanding. The experimental 4-layer profile is a research baseline, not a capable general assistant. Qwen must remain available until OSIRIS Neural passes agreed quality, safety, performance, and device acceptance gates. Training data requires documented rights and provenance; private user data, credentials, and saved memories must not be used without explicit informed consent.
