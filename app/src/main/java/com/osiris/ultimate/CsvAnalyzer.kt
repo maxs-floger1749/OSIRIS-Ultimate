@@ -61,8 +61,9 @@ object CsvAnalyzer {
     fun analyze(sourceName: String, csv: String): Report {
         require(csv.isNotBlank()) { "CSV-файл пуст" }
         require(csv.length <= MAX_INPUT_CHARS) { "CSV превышает лимит 512 КиБ" }
-        val delimiter = detectDelimiter(csv)
-        val rows = parse(csv, delimiter)
+        val normalizedCsv = csv.removePrefix("\uFEFF")
+        val delimiter = detectDelimiter(normalizedCsv)
+        val rows = parse(normalizedCsv, delimiter)
         require(rows.isNotEmpty()) { "CSV должен содержать строку заголовков" }
         val headers = rows.first().mapIndexed { index, value ->
             val trimmed = value.trim()
