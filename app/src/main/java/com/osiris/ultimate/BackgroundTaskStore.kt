@@ -49,7 +49,7 @@ internal class BackgroundTaskStore(private val directory: File) {
         val index = tasks.indexOfFirst { it.id == id }
         require(index >= 0) { "Task not found." }
         val old = tasks[index]
-        require(allowed(old.status, status)) { "Invalid task transition: \${old.status} -> $status" }
+        require(allowed(old.status, status)) { "Invalid task transition: " + old.status + " -> " + status }
         val updated = old.copy(
             status = status,
             progress = if (status == Status.COMPLETED) 100 else old.progress,
@@ -152,9 +152,9 @@ internal class BackgroundTaskStore(private val directory: File) {
                     o.optString("output", ""), o.optInt("retryCount", 0), o.getLong("createdAtMillis"), o.getLong("updatedAtMillis"))
             }
         } catch (e: JSONException) {
-            throw IOException("Task store contains invalid data in \${source.name}.", e)
+            throw IOException("Task store contains invalid data in " + source.name + ".", e)
         } catch (e: IllegalArgumentException) {
-            throw IOException("Task store contains an unknown status in \${source.name}.", e)
+            throw IOException("Task store contains an unknown status in " + source.name + ".", e)
         }
     }
 
