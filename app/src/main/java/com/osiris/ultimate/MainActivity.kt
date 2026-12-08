@@ -113,6 +113,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         memoryStore = MemoryStore(applicationContext)
         chatService = AndroidChatService(
             loadFacts = memoryStore::load,
+            loadRecentMessages = chatHistoryStore::load,
             generate = modelRuntime::generate
         )
         coreDispatcher = AndroidCoreDispatcher(
