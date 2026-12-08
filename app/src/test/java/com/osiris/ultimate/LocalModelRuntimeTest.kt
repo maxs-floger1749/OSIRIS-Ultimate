@@ -34,5 +34,8 @@ class LocalModelRuntimeTest {
             ModelCatalog.fromSourceName("qwen2.5.gguf").id
         )
         assertFalse(ModelCatalog.osirisNeural.fileName == ModelCatalog.qwenFallback.fileName)
+        assertTrue(ModelCatalog.osirisNeural.minimumFileSizeBytes < ModelCatalog.qwenFallback.minimumFileSizeBytes)
+        assertEquals(1_000_000L, ModelCatalog.osirisNeural.minimumFileSizeBytes)
+        assertEquals(100_000_000L, ModelCatalog.qwenFallback.minimumFileSizeBytes)
     }
 }
