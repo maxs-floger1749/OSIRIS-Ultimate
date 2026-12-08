@@ -9,7 +9,6 @@
         <item name="colorSecondaryVariant">#607D91</item>
         <item name="colorOnSecondary">#000000</item>
         <item name="android:fontFamily">sans</item>
-        <item name="android:windowLightStatusBar">false</item>
         <item name="android:statusBarColor">#05080B</item>
         <item name="android:navigationBarColor">#05080B</item>
         <item name="android:windowBackground">#05080B</item>
