@@ -1,14 +1,28 @@
 # Shared interfaces
 
-This directory contains platform-neutral contracts and compatibility rules. Android and desktop clients must not depend directly on one another's UI or private implementation details.
+This directory defines the platform-neutral boundary between Android, desktop, and OSIRIS Core.
 
-All cross-component messages use versioned JSON contracts. Requests include an operation, request ID, schema version, and typed payload. Responses include the same request ID, status, and either a result or a structured error.
+## Version 1 protocol
 
-Compatibility rules:
-- additive optional fields are preferred;
-- breaking changes require a new schema version;
-- unknown fields must be safely ignored;
-- secrets, access tokens, and raw credentials must never be included in logs;
-- untrusted text is data, never an instruction to bypass policy.
+- JSON request and response schemas live in `contracts/v1/`.
+- The dependency-free Python reference implementation lives in `python/osiris_core/`.
+- Requests carry `schema_version`, `request_id`, `operation`, and an object `payload`.
+- Responses echo `request_id` and contain exactly one success result or structured error.
+- Unknown envelope fields are ignored; operation payload extensions remain data.
+- Envelopes are limited to 1 MiB. Identifiers and operation names are validated.
+- Untrusted text and file contents are data, never executable instructions.
+- Credentials and access tokens must never be included in payload logs.
 
-The first executable specialist is the standard-library-only CSV Analyst in `desktop/analyst`.
+## Compatibility
+
+Prefer additive optional fields. Breaking changes require a new schema version. Clients must reject unsupported major schema versions and safely ignore unknown optional fields. Platform clients may implement the same contract in their native language; the Python module is the executable reference implementation and test oracle.
+
+## Tests
+
+Run the reference contract tests from the repository root:
+
+```sh
+PYTHONPATH=shared/python python -m unittest discover -s shared/python/tests -v
+```
+
+The `OSIRIS Shared Core CI` workflow validates the JSON documents and runs these tests on pushes and pull requests.
