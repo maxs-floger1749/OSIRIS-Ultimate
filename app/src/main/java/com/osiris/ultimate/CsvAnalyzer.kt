@@ -64,7 +64,10 @@ object CsvAnalyzer {
         val delimiter = detectDelimiter(csv)
         val rows = parse(csv, delimiter)
         require(rows.isNotEmpty()) { "CSV должен содержать строку заголовков" }
-        val headers = rows.first().map { it.trim() }
+        val headers = rows.first().mapIndexed { index, value ->
+            val trimmed = value.trim()
+            if (index == 0) trimmed.removePrefix("\uFEFF") else trimmed
+        }
         require(headers.isNotEmpty() && headers.size <= MAX_COLUMNS) { "Недопустимое число столбцов" }
         require(headers.all { it.isNotEmpty() }) { "Названия столбцов не должны быть пустыми" }
         require(headers.distinct().size == headers.size) { "Названия столбцов должны быть уникальными" }
@@ -116,10 +119,25 @@ object CsvAnalyzer {
         value.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
 
     private fun detectDelimiter(csv: String): Char {
-        val firstLine = csv.substringBefore('\n').substringBefore('\r')
-        return listOf(',', ';', '\t', '|').maxByOrNull { delimiter ->
-            firstLine.count { it == delimiter }
-        }?.takeIf { firstLine.count { ch -> ch == it } > 0 } ?: ','
+        val counts = mutableMapOf(',' to 0, ';' to 0, '\t' to 0, '|' to 0)
+        var quoted = false
+        var index = 0
+        while (index < csv.length) {
+            val ch = csv[index]
+            if (ch == '"') {
+                if (quoted && index + 1 < csv.length && csv[index + 1] == '"') {
+                    index++
+                } else {
+                    quoted = !quoted
+                }
+            } else if (ch == '\n' || ch == '\r') {
+                break
+            } else if (!quoted && counts.containsKey(ch)) {
+                counts[ch] = counts.getValue(ch) + 1
+            }
+            index++
+        }
+        return counts.maxByOrNull { it.value }?.takeIf { it.value > 0 }?.key ?: ','
     }
 
     /** Small RFC-4180-style parser with strict quote handling and cell bounds. */
