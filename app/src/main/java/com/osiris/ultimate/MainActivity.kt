@@ -32,6 +32,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private val binding get() = checkNotNull(_binding)
 
     private val executor = Executors.newSingleThreadExecutor()
+    private lateinit var chatHistoryStore: ChatHistoryStore
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var tts: TextToSpeech? = null
@@ -90,6 +91,19 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         _binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        chatHistoryStore = ChatHistoryStore(applicationContext)
+        val savedMessages = chatHistoryStore.load()
+        if (savedMessages.isEmpty()) {
+            addMessage(
+                "Добро пожаловать, Мистер. Я OSIRIS. Нажмите на статус вверху, чтобы выбрать модель Qwen.",
+                false
+            )
+        } else {
+            savedMessages.forEach { message ->
+                addMessage(message.content, message.role == ChatMessage.ROLE_USER, persist = false)
+            }
+        }
+
         tts = TextToSpeech(this, this)
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
@@ -115,11 +129,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } else {
             "OSIRIS • Ошибка JNI"
         }
-
-        addMessage(
-            "Добро пожаловать, Мистер. Я OSIRIS. Нажмите на статус вверху, чтобы выбрать модель Qwen.",
-            false
-        )
 
         binding.statusText.setOnClickListener {
             openModelPicker()
@@ -394,8 +403,22 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun addMessage(message: String, fromUser: Boolean) {
+    private fun addMessage(
+        message: String,
+        fromUser: Boolean,
+        persist: Boolean = true
+    ) {
         val currentBinding = _binding ?: return
+
+        if (persist && message.isNotBlank()) {
+            chatHistoryStore.append(
+                ChatMessage(
+                    role = if (fromUser) ChatMessage.ROLE_USER else ChatMessage.ROLE_ASSISTANT,
+                    content = message,
+                    createdAt = System.currentTimeMillis()
+                )
+            )
+        }
 
         val textView = TextView(this).apply {
             text = message
