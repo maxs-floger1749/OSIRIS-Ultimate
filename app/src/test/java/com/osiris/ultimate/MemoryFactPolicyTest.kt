@@ -39,7 +39,11 @@ class MemoryFactPolicyTest {
             "мой пароль: hunter2",
             "API key = abc123",
             "CVV 123",
-            "номер карты 4111111111111111"
+            "номер карты 4111111111111111",
+            "Bearer abc.def.ghi",
+            "refresh_token=abc123",
+            "приватный ключ: abc123",
+            "client_secret=abc123"
         ).forEach { fact ->
             assertEquals(
                 fact,
