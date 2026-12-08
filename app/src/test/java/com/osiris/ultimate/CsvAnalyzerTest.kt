@@ -44,6 +44,18 @@ class CsvAnalyzerTest {
     }
 
     @Test
+    fun computesFiniteStatisticsForLargeFiniteNumbers() {
+        val report = CsvAnalyzer.analyze("large-values.csv", "amount\\n1e308\\n1.1e308")
+        val column = report.columns.single()
+        assertEquals("numeric", column.kind)
+        assertTrue(column.mean!!.isFinite())
+        assertTrue(column.median!!.isFinite())
+        assertTrue(column.sampleStdDev!!.isFinite())
+        assertTrue(column.mean!! > 1.0e308)
+        assertTrue(column.mean!! < 1.1e308)
+    }
+
+    @Test
     fun rejectsEmptyDuplicateAndOversizedInput() {
         assertThrows(IllegalArgumentException::class.java) {
             CsvAnalyzer.analyze("empty.csv", "  ")

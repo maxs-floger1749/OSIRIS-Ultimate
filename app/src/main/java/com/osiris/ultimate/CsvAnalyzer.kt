@@ -1,6 +1,7 @@
 package com.osiris.ultimate
 
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
@@ -83,9 +84,14 @@ object CsvAnalyzer {
             val numbers = present.mapNotNull(::parseNumber)
             if (present.isNotEmpty() && numbers.size == present.size) {
                 val sorted = numbers.sorted()
-                val avg = numbers.average()
+                // Normalize before aggregation so large, finite values do not
+                // overflow intermediate sums or squared deviations.
+                val scale = numbers.maxOf { abs(it) }
+                val normalized = if (scale == 0.0) numbers.map { 0.0 } else numbers.map { it / scale }
+                val normalizedMean = normalized.average()
+                val avg = normalizedMean * scale
                 val variance = if (numbers.size > 1) {
-                    numbers.sumOf { (it - avg) * (it - avg) } / (numbers.size - 1)
+                    normalized.sumOf { (it - normalizedMean) * (it - normalizedMean) } / (numbers.size - 1)
                 } else null
                 ColumnReport(
                     name = name,
