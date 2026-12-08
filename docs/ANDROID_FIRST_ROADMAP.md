@@ -61,3 +61,40 @@ Not yet proven complete:
 - Real-device install, model-load, inference, memory-restart, and voice tests still require a connected ARM64 Android device.
 
 These gaps are explicit Stage 1–3 work, not claims of completed functionality.
+
+
+## Interaction model — proactive continuous dialogue and ongoing work
+
+OSIRIS must behave as a conversational partner and task-running assistant, not as a request/response screen that emits one message and then becomes passive.
+
+### Conversation behavior
+- Maintain a natural multi-turn dialogue with context from the current conversation and user-approved persistent memory.
+- It may proactively continue a conversation when there is a useful next step: ask a focused follow-up, explain a discovery, propose a plan, or report a completed milestone.
+- Do not require the user to send a new message merely to receive the next useful update for an already active task.
+- Distinguish conversational initiative from unsolicited chatter: no repetitive messages, no fabricated progress, and respect user pause/quiet-hours controls.
+- Make it clear when OSIRIS is waiting for a user decision, when it is actively working, and when a task is complete or blocked.
+
+### Ongoing task behavior
+- Represent substantial work as a persisted task with a goal, checklist, current step, status, outputs, and any required user decisions.
+- After the user approves a task and its permission scope, continue through independent safe steps without asking for confirmation at every step.
+- On Android, use platform-appropriate background execution (for example, WorkManager for deferrable work and a foreground service with a visible notification only for genuinely ongoing user-noticeable work). Respect Android background limits, battery restrictions, network availability, and user controls; never promise uninterrupted execution when the OS may stop the process.
+- Persist task state and recover safely after process death or device restart. Resume eligible work when execution becomes available.
+- Send concise progress/completion/blocker notifications and make the full task log available in the conversation.
+- If blocked on credentials, unavailable hardware, ambiguous requirements, destructive actions, or a permission boundary, ask the user a specific question while continuing unrelated safe work where possible.
+
+### Autonomy and safety boundaries
+- The user can pause, resume, cancel, or inspect active tasks.
+- The user authorizes the task goal and permission scope once; OSIRIS may perform reversible work inside that scope without repeated prompts.
+- Code changes are confined to a dedicated working branch and submitted as a pull request with test evidence.
+- Never push to `main`, merge a pull request, publish a release, delete user data, spend money, or perform external/destructive actions without explicit approval for that action.
+- Report evidence honestly: distinguish static analysis, unit tests, CI, emulator tests, and physical-device validation.
+
+### Acceptance criteria
+- A multi-step task continues after its initiating message without requiring another user prompt, within Android's actual execution limits.
+- The conversation can receive proactive, relevant progress messages while a task is active, and the user can reply to those messages in the same dialogue.
+- Task status and progress survive app/process recreation; eligible tasks resume without duplicating completed steps.
+- The user can pause, resume, cancel, and inspect task history.
+- Tests cover task-state persistence, process interruption/recovery, duplicate prevention, permission gates, and notification behavior.
+- A demo proves the full loop: user assigns a task → OSIRIS confirms scope and plan → continues safe work → reports progress → asks only when blocked or approval is required → presents a tested result.
+
+This interaction model is a product requirement for the Android assistant. It does not imply that the current build already implements autonomous background execution or proactive notifications; those capabilities must be implemented and validated before being marked complete.
