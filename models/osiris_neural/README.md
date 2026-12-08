@@ -24,6 +24,7 @@ Use Python 3.11 and install requirements-train.txt. Prepare train.jsonl and vali
     python -m venv .venv
     . .venv/bin/activate
     pip install -r requirements-train.txt
+    pip install -e .
     python -m osiris_neural.train --train train.jsonl --validation validation.jsonl --output output/osiris-neural-v0
 
 Training starts from random initialization. It does not silently download a base model.
