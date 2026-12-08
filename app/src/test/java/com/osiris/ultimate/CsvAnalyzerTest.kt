@@ -59,7 +59,7 @@ class CsvAnalyzerTest {
     @Test
     fun rejectsQuoteInsideUnquotedField() {
         assertThrows(IllegalArgumentException::class.java) {
-            CsvAnalyzer.analyze("bad.csv", "name,value\\nAl\"ice,2")
+            CsvAnalyzer.analyze("bad.csv", "name,value\nAl\"ice,2")
         }
     }
 
