@@ -1,0 +1,37 @@
+name: OSIRIS Desktop Analyst CI
+
+on:
+  push:
+    branches:
+      - main
+      - architecture/multiplatform-foundation
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyst-tests:
+    name: Test portable CSV Analyst
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install package
+        run: python -m pip install --no-deps -e ./desktop/analyst
+
+      - name: Run unit tests
+        working-directory: desktop/analyst
+        run: python -m unittest discover -s tests -v
+
+      - name: Check CLI help
+        run: osiris-analyze --help

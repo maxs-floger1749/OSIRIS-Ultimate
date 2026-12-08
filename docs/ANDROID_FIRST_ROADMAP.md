@@ -1,0 +1,114 @@
+# OSIRIS Android-first delivery roadmap
+
+## Product decision
+
+Android is the first complete, supported OSIRIS client. The system must be usable on Android through Stage 3 inclusive before desktop becomes a delivery dependency. Desktop development follows on the same versioned contracts and portable core; it must not delay the Android-first release.
+
+"Works" means more than a successful Gradle build. Each stage has functional acceptance criteria, automated checks, and an explicit device-validation gate. A CI-built APK is not considered device-runtime proof.
+
+## Stage 1 — Android foundation
+
+**Goal:** a reliable installable Android shell with a working local inference path.
+
+Acceptance criteria:
+- The app installs, launches, and survives process/activity recreation without losing its local chat history.
+- The JNI runtime is packaged for the declared Android ABI and loads successfully.
+- The user can select a compatible local GGUF model, load it off the main thread, send a prompt, receive a generated response, and unload safely.
+- Errors such as missing native libraries, invalid model files, out-of-memory conditions, and interrupted loading are shown without crashing the chat UI.
+- The APK is built in CI; unit tests and APK content/ABI checks pass.
+- A release candidate is installed and exercised on a real ARM64 Android device. Emulator/device coverage is recorded separately from CI.
+
+## Stage 2 — Shared core contract used by Android
+
+**Goal:** Android is an actual client of the shared, versioned protocol, not merely a repository containing schemas beside unrelated Android code.
+
+Acceptance criteria:
+- Kotlin request/response envelope models and validation match the v1 JSON schemas.
+- Android routes conversation operations through a Core boundary; UI code does not construct provider-specific or specialist-specific prompts.
+- Contract tests cover valid requests, malformed envelopes, unsupported versions, unknown optional fields, oversized payloads, and structured errors.
+- The Python reference implementation and Kotlin implementation pass the same contract fixtures.
+- The contract remains transport-neutral so a desktop client can use it later without changing Android behavior.
+
+## Stage 3 — Useful, safe Android assistant
+
+**Goal:** a coherent Android-first assistant that is useful without a PC or a cloud account.
+
+Acceptance criteria:
+- Local model chat works end-to-end on a supported ARM64 device.
+- Chat history and explicitly managed long-term memory persist across app restarts; users can inspect, add, update, and delete facts.
+- Memory is bounded, validated, excluded from device backup by default, and never treats saved text as trusted instructions.
+- Russian text input, speech recognition, and speech output degrade gracefully when device services are unavailable.
+- The Android Analyst workflow is available in-app and uses the same shared request/response contract; CSV input is bounded and treated as data, never executed.
+- Model loading, generation, cancellation/activity shutdown, and storage failures are handled without blocking the UI or corrupting user data.
+- Permission boundaries and user confirmations exist before any external or destructive tool action. No arbitrary shell execution or unrestricted device control.
+- Automated CI passes, and a documented real-device test checklist passes on the supported Android configuration.
+
+## After Stage 3 — Desktop and expansion
+
+Only after Stage 3 acceptance is met do we make the desktop app a delivery target. The desktop runtime will reuse the v1 contracts, memory semantics, task model, and safety policy while providing platform-specific UI and model adapters.
+
+Later work may add secure device sync, remote model providers, background voice, more specialist agents, and the isolated Experimental Lab. These are not prerequisites for the first Android-first release.
+
+## Current implementation snapshot
+
+The repository currently has an Android Kotlin UI with a prebuilt arm64-v8a JNI/llama.cpp runtime, local model selection, chat history, explicit local memory, speech input/output, versioned JSON contracts with a Python reference implementation, an Android Core dispatcher, and an in-app Kotlin CSV Analyst workflow. Chat and CSV operations now pass through the Android dispatcher, and the model adapter plus bounded memory-context assembly are kept behind a chat service rather than embedded in UI rendering code.
+
+Not yet proven complete:
+- Cross-platform fixtures currently exercise the v1 request envelope; response fixtures and broader schema-conformance coverage still need to be added.
+- The Android CSV Analyst is a bounded Kotlin implementation. It is contract-routed, but it is not the same implementation as the separately tested Python Analyst; parity tests for shared CSV behavior remain future work.
+- The JNI/llama.cpp native source and reproducible native build are not present in the repository; the app currently packages prebuilt ARM64 shared libraries. Their provenance and rebuild process remain unresolved.
+- GGUF installation now stages and syncs a candidate, checks its minimum size and magic header, preserves the previous model, validates the candidate through the native runtime, and restores/reloads the previous model if candidate loading fails. JVM tests cover successful replacement, failed-load rollback, and invalid-header preservation. Physical ARM64 validation is still required.
+- CI builds and statically verifies the production APK, but emulator smoke tests and packaging checks cannot prove inference works on physical ARM64 hardware.
+- Real-device install, model-load, inference, memory-restart, and voice tests still require a connected ARM64 Android device.
+
+These gaps are explicit Stage 1–3 work, not claims of completed functionality.
+
+
+## Background task foundation
+
+The first durable task-state component is implemented in `BackgroundTaskStore`. It stores each task's goal, explicit permission scope, status, progress, current step, output, retry count, and timestamps in a locally persisted JSON file using staged writes and a backup during replacement. It validates status transitions and requeues records marked RUNNING after process death. JVM tests cover persistence across store recreation, interrupted-task recovery, terminal-state protection, and mandatory permission scope.
+
+This is task-state persistence only. WorkManager scheduling, worker execution, notifications, pause/resume/cancel UI, network research, and automatic resumption are not yet integrated. The store must be connected to an idempotent scheduler before OSIRIS is described as executing background work.
+
+## Interaction model — proactive continuous dialogue and ongoing work
+
+OSIRIS must behave as a conversational partner and task-running assistant, not as a request/response screen that emits one message and then becomes passive.
+
+### Conversation behavior
+- Maintain a natural multi-turn dialogue with context from the current conversation and user-approved persistent memory.
+- It may proactively continue a conversation when there is a useful next step: ask a focused follow-up, explain a discovery, propose a plan, or report a completed milestone.
+- Do not require the user to send a new message merely to receive the next useful update for an already active task.
+- Distinguish conversational initiative from unsolicited chatter: no repetitive messages, no fabricated progress, and respect user pause/quiet-hours controls.
+- Make it clear when OSIRIS is waiting for a user decision, when it is actively working, and when a task is complete or blocked.
+
+### Ongoing task behavior
+- Represent substantial work as a persisted task with a goal, checklist, current step, status, outputs, and any required user decisions.
+- After the user approves a task and its permission scope, continue through independent safe steps without asking for confirmation at every step.
+- On Android, use platform-appropriate background execution (for example, WorkManager for deferrable work and a foreground service with a visible notification only for genuinely ongoing user-noticeable work). Respect Android background limits, battery restrictions, network availability, and user controls; never promise uninterrupted execution when the OS may stop the process.
+- Persist task state and recover safely after process death or device restart. Resume eligible work when execution becomes available.
+- Send concise progress/completion/blocker notifications and make the full task log available in the conversation.
+- If blocked on credentials, unavailable hardware, ambiguous requirements, destructive actions, or a permission boundary, ask the user a specific question while continuing unrelated safe work where possible.
+
+### Autonomy and safety boundaries
+- The user can pause, resume, cancel, or inspect active tasks.
+- The user authorizes the task goal and permission scope once; OSIRIS may perform reversible work inside that scope without repeated prompts.
+- Code changes are confined to a dedicated working branch and submitted as a pull request with test evidence.
+- Never push to `main`, merge a pull request, publish a release, delete user data, spend money, or perform external/destructive actions without explicit approval for that action.
+- Report evidence honestly: distinguish static analysis, unit tests, CI, emulator tests, and physical-device validation.
+
+### Acceptance criteria
+- A multi-step task continues after its initiating message without requiring another user prompt, within Android's actual execution limits.
+- The conversation can receive proactive, relevant progress messages while a task is active, and the user can reply to those messages in the same dialogue.
+- Task status and progress survive app/process recreation; eligible tasks resume without duplicating completed steps.
+- The user can pause, resume, cancel, and inspect task history.
+- Tests cover task-state persistence, process interruption/recovery, duplicate prevention, permission gates, and notification behavior.
+- A demo proves the full loop: user assigns a task → OSIRIS confirms scope and plan → continues safe work → reports progress → asks only when blocked or approval is required → presents a tested result.
+
+This interaction model is a product requirement for the Android assistant. It does not imply that the current build already implements autonomous background execution or proactive notifications; those capabilities must be implemented and validated before being marked complete.
+
+
+## First-party model track — OSIRIS Neural
+
+OSIRIS Neural is a separate first-party model project under `models/osiris_neural`. Its initial experimental profile is a small Llama-compatible decoder Transformer initialized from random weights, with an independently trained byte-level BPE tokenizer and a supervised training pipeline. The Android app now has a model-runtime interface and a model catalog: a selected GGUF whose document name contains `osiris_neural` or `osiris-neural` is stored separately as `osiris_neural.gguf`; other names retain the legacy Qwen fallback path. Both currently use the existing llama.cpp JNI runtime adapter.
+
+**Not yet complete:** no OSIRIS Neural weights have been trained, exported, quantized, or shipped. The training pipeline has corpus validation tests and CI, but a full training run, tokenizer/model quality evaluation, GGUF conversion, and physical ARM64 inference test remain outstanding. The experimental 4-layer profile is a research baseline, not a capable general assistant. Qwen must remain available until OSIRIS Neural passes agreed quality, safety, performance, and device acceptance gates. Training data requires documented rights and provenance; private user data, credentials, and saved memories must not be used without explicit informed consent.
