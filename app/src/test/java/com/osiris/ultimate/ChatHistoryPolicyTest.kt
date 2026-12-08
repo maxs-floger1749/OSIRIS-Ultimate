@@ -22,11 +22,15 @@ class ChatHistoryPolicyTest {
 
     @Test
     fun retainsNewestMessagesWithinAggregateBudget() {
-        val first = ChatMessage(ChatMessage.ROLE_USER, "a".repeat(60_000), 1L)
-        val second = ChatMessage(ChatMessage.ROLE_ASSISTANT, "b".repeat(60_000), 2L)
-        val third = ChatMessage(ChatMessage.ROLE_USER, "c".repeat(10_000), 3L)
-        val selected = ChatHistoryPolicy.selectRecent(listOf(first, second, third))
-        assertEquals(listOf(second, third), selected)
+        val messages = (1..5).map { index ->
+            ChatMessage(
+                if (index % 2 == 0) ChatMessage.ROLE_ASSISTANT else ChatMessage.ROLE_USER,
+                index.toString().repeat(30_000),
+                index.toLong()
+            )
+        }
+        val selected = ChatHistoryPolicy.selectRecent(messages)
+        assertEquals(messages.drop(1), selected)
         assertTrue(selected.sumOf { it.content.length } <= ChatHistoryPolicy.MAX_TOTAL_CHARS)
     }
 
