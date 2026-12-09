@@ -13,6 +13,15 @@ internal interface BackgroundTaskProcessor {
 
 internal class RetryableTaskException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
+internal enum class TaskFailureWriteResult { RECORDED, NO_LONGER_RUNNING, RETRY }
+
+internal fun recordTaskFailure(fail: () -> BackgroundTaskStore.Task?): TaskFailureWriteResult =
+    try {
+        if (fail() != null) TaskFailureWriteResult.RECORDED else TaskFailureWriteResult.NO_LONGER_RUNNING
+    } catch (_: IOException) {
+        TaskFailureWriteResult.RETRY
+    }
+
 class BackgroundTaskWorker(
     appContext: Context,
     params: WorkerParameters
@@ -58,12 +67,17 @@ class BackgroundTaskWorker(
 
         val processor = (applicationContext as? OsirisApplication)?.taskProcessor
         if (processor == null) {
-            val failed = store.failIfRunning(
-                taskId,
-                "Execution engine unavailable",
-                "No BackgroundTaskProcessor is configured in this app build."
-            )
-            return if (failed != null) Result.failure() else resultForCurrentState(taskId)
+            return when (recordTaskFailure {
+                store.failIfRunning(
+                    taskId,
+                    "Execution engine unavailable",
+                    "No BackgroundTaskProcessor is configured in this app build."
+                )
+            }) {
+                TaskFailureWriteResult.RECORDED -> Result.failure()
+                TaskFailureWriteResult.NO_LONGER_RUNNING -> resultForCurrentState(taskId)
+                TaskFailureWriteResult.RETRY -> Result.retry()
+            }
         }
 
         return try {
