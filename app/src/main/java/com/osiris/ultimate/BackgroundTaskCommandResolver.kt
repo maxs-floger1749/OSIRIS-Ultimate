@@ -1,5 +1,7 @@
 package com.osiris.ultimate
 
+import java.util.Locale
+
 /** Explicit chat commands for bounded background research and task control. */
 internal sealed class BackgroundTaskCommand {
     data class Research(val query: String) : BackgroundTaskCommand()
@@ -16,7 +18,7 @@ internal object BackgroundTaskCommandResolver {
 
     fun resolve(input: String): BackgroundTaskCommand? {
         val text = input.trim()
-        val lower = text.lowercase()
+        val lower = text.lowercase(Locale.ROOT)
         if (lower == "задачи" || lower == "/tasks") return BackgroundTaskCommand.ListTasks
 
         val researchPrefix = researchPrefixes.firstOrNull(lower::startsWith)
@@ -30,7 +32,7 @@ internal object BackgroundTaskCommandResolver {
             .matchEntire(text) ?: return null
         val id = control.groupValues[2].trim()
         if (!taskIdPattern.matches(id)) return null
-        return when (control.groupValues[1].lowercase()) {
+        return when (control.groupValues[1].lowercase(Locale.ROOT)) {
             "пауза задача", "/pause-task" -> BackgroundTaskCommand.Pause(id)
             "продолжи задачу", "/resume-task" -> BackgroundTaskCommand.Resume(id)
             "отмени задачу", "/cancel-task" -> BackgroundTaskCommand.Cancel(id)

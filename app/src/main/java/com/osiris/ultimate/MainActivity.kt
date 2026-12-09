@@ -284,6 +284,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         if (handleMemoryCommand(chatInput.text)) return
 
+        if (handleBackgroundTaskCommand(chatInput.text)) return
+
         if (handleInstalledAppCommand(chatInput.text)) return
 
         if (handleDeviceAction(chatInput.text)) return
@@ -303,6 +305,78 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         generateAnswer(chatInput.text)
+    }
+
+
+    /** Background research is restricted to public Wikipedia pages and explicit user commands. */
+    private fun handleBackgroundTaskCommand(message: String): Boolean {
+        val command = BackgroundTaskCommandResolver.resolve(message) ?: return false
+        val app = application as OsirisApplication
+        val store = app.taskStore
+        val scheduler = BackgroundTaskScheduler(app)
+        when (command) {
+            is BackgroundTaskCommand.Research -> {
+                try {
+                    val task = store.create(
+                        title = "Исследование: ${command.query.take(120)}",
+                        goal = command.query,
+                        permissionScope = "Только чтение общедоступных статей русской Wikipedia; без входа в аккаунты и без изменения внешних данных."
+                    )
+                    scheduler.enqueue(task.id, requiresNetwork = true)
+                    addMessage("Исследование поставлено в фоновую очередь. ID: ${task.id.take(8)}. Проверить состояние: «задачи». Результаты будут сохранены в карточке задачи.", false)
+                } catch (error: Exception) {
+                    addMessage("Не удалось создать исследование: ${error.message}", false)
+                }
+            }
+            BackgroundTaskCommand.ListTasks -> {
+                val tasks = try { store.list() } catch (error: Exception) {
+                    addMessage("Не удалось прочитать список задач: ${error.message}", false)
+                    return true
+                }
+                if (tasks.isEmpty()) {
+                    addMessage("Список фоновых задач пуст. Для запуска исследования: «исследуй: тема».", false)
+                } else {
+                    val report = tasks.take(20).joinToString("\n\n") { task ->
+                        val output = task.output.takeIf { it.isNotBlank() }?.let { "\nРезультат: ${it.take(900)}" }.orEmpty()
+                        "${task.id.take(8)} • ${taskStatusLabel(task.status)} • ${task.progress}%\n${task.title}\nЭтап: ${task.currentStep.ifBlank { "ожидает выполнения" }}$output"
+                    }
+                    addMessage("Фоновые задачи (последние 20):\n\n$report", false)
+                }
+            }
+            is BackgroundTaskCommand.Pause, is BackgroundTaskCommand.Resume, is BackgroundTaskCommand.Cancel -> {
+                val matches = try { store.list().filter { it.id.startsWith(command.idPrefix, ignoreCase = true) } } catch (error: Exception) {
+                    addMessage("Не удалось найти задачу: ${error.message}", false)
+                    return true
+                }
+                if (matches.size != 1) {
+                    addMessage(if (matches.isEmpty()) "Задача с таким ID не найдена." else "Префикс ID неоднозначен. Укажите больше символов.", false)
+                    return true
+                }
+                val task = matches.single()
+                try {
+                    when (command) {
+                        is BackgroundTaskCommand.Pause -> scheduler.pause(task.id)
+                        is BackgroundTaskCommand.Resume -> scheduler.resume(task.id, requiresNetwork = true)
+                        is BackgroundTaskCommand.Cancel -> scheduler.cancel(task.id)
+                        else -> Unit
+                    }
+                    val updated = store.get(task.id)
+                    addMessage("Задача ${task.id.take(8)}: ${updated?.let { taskStatusLabel(it.status) } ?: "состояние неизвестно"}.", false)
+                } catch (error: Exception) {
+                    addMessage("Не удалось изменить задачу: ${error.message}", false)
+                }
+            }
+        }
+        return true
+    }
+
+    private fun taskStatusLabel(status: BackgroundTaskStore.Status): String = when (status) {
+        BackgroundTaskStore.Status.QUEUED -> "в очереди"
+        BackgroundTaskStore.Status.RUNNING -> "выполняется"
+        BackgroundTaskStore.Status.PAUSED -> "приостановлена"
+        BackgroundTaskStore.Status.CANCELLED -> "отменена"
+        BackgroundTaskStore.Status.COMPLETED -> "завершена"
+        BackgroundTaskStore.Status.FAILED -> "ошибка"
     }
 
     /**

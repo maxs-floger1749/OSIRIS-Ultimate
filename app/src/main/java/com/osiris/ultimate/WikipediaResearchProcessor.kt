@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import org.json.JSONException
 import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
@@ -69,17 +70,17 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
             return buildString {
                 append("Поиск по русской Wikipedia: ")
                 append(query)
-                append("\\nМатериал получен автоматически; это справочная подборка, а не независимая проверка фактов.\\n")
+                append("\nМатериал получен автоматически; это справочная подборка, а не независимая проверка фактов.\n")
                 articles.forEachIndexed { index, article ->
-                    append("\\n")
+                    append("\n")
                     append(index + 1)
                     append(". ")
                     append(article.title)
-                    append("\\n")
+                    append("\n")
                     append(article.extract.take(MAX_EXTRACT_CHARS))
-                    append("\\nИсточник: ")
+                    append("\nИсточник: ")
                     append(article.url)
-                    append("\\n")
+                    append("\n")
                 }
             }.take(MAX_OUTPUT_CHARS)
         } catch (error: JSONException) {
@@ -120,7 +121,7 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
             val extract = page.optString("extract").trim()
             if (title.isBlank() || extract.isBlank()) return@mapNotNull null
             val url = page.optString("fullurl").takeIf { it.startsWith("https://ru.wikipedia.org/") }
-                ?: "https://ru.wikipedia.org/wiki/" + Uri.encode(title.replace(' ', '_'))
+                ?: "https://ru.wikipedia.org/wiki/" + URLEncoder.encode(title.replace(' ', '_'), Charsets.UTF_8.name()).replace("+", "%20")
             IndexedWikipediaArticle(
                 index = page.optInt("index", Int.MAX_VALUE),
                 article = WikipediaArticle(title, extract, url)
