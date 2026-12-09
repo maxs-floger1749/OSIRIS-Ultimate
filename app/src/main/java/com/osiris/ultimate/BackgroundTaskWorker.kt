@@ -40,6 +40,8 @@ class BackgroundTaskWorker(
                     store.transition(taskId, BackgroundTaskStore.Status.RUNNING)
                 } catch (_: IllegalArgumentException) {
                     return resultForCurrentState(taskId)
+                } catch (_: IOException) {
+                    return Result.retry()
                 }
             }
             BackgroundTaskStore.Status.RUNNING -> Unit // WorkManager retry in the same process.
@@ -89,6 +91,11 @@ class BackgroundTaskWorker(
             // leave the task resumable. Pause/cancel already changed the stored state.
             runCatching { store.requeueIfRunning(taskId) }
             throw cancelled
+        } catch (_: IOException) {
+            // Storage failures are transient infrastructure errors, not proof
+            // that the user's task itself failed. Preserve resumability.
+            val requeued = runCatching { store.requeueIfRunning(taskId) }.getOrNull()
+            if (requeued != null) Result.retry() else resultForCurrentState(taskId)
         } catch (_: RetryableTaskException) {
             if (store.requeueIfRunning(taskId) != null) {
                 Result.retry()
@@ -96,11 +103,15 @@ class BackgroundTaskWorker(
                 resultForCurrentState(taskId)
             }
         } catch (failure: Exception) {
-            val failed = store.failIfRunning(
-                taskId,
-                "Task failed",
-                failure.message?.take(20_000) ?: failure.javaClass.simpleName
-            )
+            val failed = try {
+                store.failIfRunning(
+                    taskId,
+                    "Task failed",
+                    failure.message?.take(20_000) ?: failure.javaClass.simpleName
+                )
+            } catch (_: IOException) {
+                return Result.retry()
+            }
             if (failed != null) Result.failure() else resultForCurrentState(taskId)
         }
     }
