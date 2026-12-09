@@ -97,11 +97,8 @@ class BackgroundTaskWorker(
             val requeued = runCatching { store.requeueIfRunning(taskId) }.getOrNull()
             if (requeued != null) Result.retry() else resultForCurrentState(taskId)
         } catch (_: RetryableTaskException) {
-            if (store.requeueIfRunning(taskId) != null) {
-                Result.retry()
-            } else {
-                resultForCurrentState(taskId)
-            }
+            val requeued = runCatching { store.requeueIfRunning(taskId) }.getOrNull()
+            if (requeued != null) Result.retry() else resultForCurrentState(taskId)
         } catch (failure: Exception) {
             val failed = try {
                 store.failIfRunning(
