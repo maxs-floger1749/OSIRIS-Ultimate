@@ -283,6 +283,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         if (handleMemoryCommand(chatInput.text)) return
 
+        if (handleInstalledAppCommand(chatInput.text)) return
+
         if (handleDeviceAction(chatInput.text)) return
 
         if (!modelReady) {
@@ -374,6 +376,48 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         return false
     }
 
+
+
+    /** Opens only an installed launcher activity selected by its visible app label. */
+    private fun handleInstalledAppCommand(message: String): Boolean {
+        val requestedName = AppLaunchCommandResolver.resolve(message) ?: return false
+        val matches = try {
+            InstalledAppResolver.find(this, requestedName)
+        } catch (error: Exception) {
+            addMessage("Не удалось получить список приложений: ${error.message}", false)
+            return true
+        }
+
+        when (matches.size) {
+            0 -> addMessage("Не нашёл установленное приложение «$requestedName».", false)
+            1 -> confirmAndLaunch(matches.single())
+            else -> AlertDialog.Builder(this)
+                .setTitle("Какое приложение открыть?")
+                .setItems(matches.map { it.label }.toTypedArray()) { _, index ->
+                    matches.getOrNull(index)?.let(::confirmAndLaunch)
+                }
+                .setNegativeButton("Отмена", null)
+                .show()
+        }
+        return true
+    }
+
+    private fun confirmAndLaunch(app: LaunchableApp) {
+        AlertDialog.Builder(this)
+            .setTitle("Запустить приложение?")
+            .setMessage("OSIRIS откроет «${app.label}».")
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Запустить") { _, _ ->
+                try {
+                    startActivity(app.createIntent())
+                } catch (_: ActivityNotFoundException) {
+                    addMessage("Приложение «${app.label}» больше недоступно.", false)
+                } catch (error: SecurityException) {
+                    addMessage("Android запретил запуск приложения: ${error.message}", false)
+                }
+            }
+            .show()
+    }
 
     /**
      * Device actions are deliberately allowlisted and always require a user
