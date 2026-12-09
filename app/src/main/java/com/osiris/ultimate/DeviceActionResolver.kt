@@ -1,5 +1,7 @@
 package com.osiris.ultimate
 
+import java.util.Locale
+
 /** Safe, explicit allowlist of Android settings destinations. */
 internal object DeviceActionResolver {
     enum class Action(val displayName: String, val settingsAction: String) {
@@ -31,7 +33,7 @@ internal object DeviceActionResolver {
     )
 
     fun resolve(message: String): Action? {
-        val normalized = message.trim().lowercase()
+        val normalized = message.trim().lowercase(Locale.ROOT)
             .replace(Regex("\\s+"), " ")
             .removeSuffix(".")
             .removeSuffix("!")

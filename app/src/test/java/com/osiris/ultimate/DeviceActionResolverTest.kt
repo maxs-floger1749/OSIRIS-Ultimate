@@ -23,6 +23,20 @@ class DeviceActionResolverTest {
     }
 
     @Test
+    fun englishAliasesAreLocaleIndependent() {
+        val previous = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr-TR"))
+            assertEquals(
+                DeviceActionResolver.Action.WIFI,
+                DeviceActionResolver.resolve("открой настройки WIFI")
+            )
+        } finally {
+            java.util.Locale.setDefault(previous)
+        }
+    }
+
+    @Test
     fun mapsOnlyToKnownAndroidSettingsActions() {
         DeviceActionResolver.Action.values().forEach { action ->
             assertEquals("android.settings.", action.settingsAction.substring(0, 17))
