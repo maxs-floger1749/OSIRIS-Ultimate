@@ -78,11 +78,18 @@ internal class GitHubApiClient(
     }
 
     fun listRepositories(): List<GitHubRepository> {
-        val json = JSONArray(transport.get("$apiBase/user/repos?per_page=100&sort=updated", tokenProvider()))
-        return (0 until json.length()).map { index ->
-            val item = json.getJSONObject(index)
-            GitHubRepository(item.getString("full_name"), item.optBoolean("private"), item.optString("default_branch", "main"))
+        val token = tokenProvider()
+        require(!token.isNullOrBlank()) { "Для списка ваших репозиториев подключите GitHub: /github connect." }
+        val repositories = mutableListOf<GitHubRepository>()
+        for (page in 1..MAX_REPOSITORY_PAGES) {
+            val json = JSONArray(transport.get("$apiBase/user/repos?per_page=$REPOSITORIES_PER_PAGE&sort=updated&page=$page", token))
+            for (index in 0 until json.length()) {
+                val item = json.getJSONObject(index)
+                repositories += GitHubRepository(item.getString("full_name"), item.optBoolean("private"), item.optString("default_branch", "main"))
+            }
+            if (json.length() < REPOSITORIES_PER_PAGE) break
         }
+        return repositories
     }
 
     fun listTree(owner: String, repo: String, branch: String? = null): List<GitHubFileEntry> {
@@ -90,7 +97,11 @@ internal class GitHubApiClient(
         val selectedBranch = branch?.takeIf { it.isNotBlank() } ?: JSONObject(
             transport.get("$apiBase/repos/$owner/$repo", tokenProvider())
         ).optString("default_branch", "main")
-        val tree = JSONObject(transport.get("$apiBase/repos/$owner/$repo/git/trees/${encodePath(selectedBranch)}?recursive=1", tokenProvider()))
+        val branchInfo = JSONObject(
+            transport.get("$apiBase/repos/$owner/$repo/branches/${encodePath(selectedBranch)}", tokenProvider())
+        )
+        val treeSha = branchInfo.getJSONObject("commit").getJSONObject("commit").getJSONObject("tree").getString("sha")
+        val tree = JSONObject(transport.get("$apiBase/repos/$owner/$repo/git/trees/$treeSha?recursive=1", tokenProvider()))
         if (tree.optBoolean("truncated")) throw GitHubApiException("Дерево репозитория обрезано GitHub. Уточните ветку или путь.")
         val entries = tree.optJSONArray("tree") ?: JSONArray()
         if (entries.length() > MAX_TREE_ENTRIES) throw GitHubApiException("В репозитории слишком много файлов для одного просмотра.")
@@ -127,6 +138,8 @@ internal class GitHubApiClient(
     private fun encodePath(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
     companion object {
+        const val REPOSITORIES_PER_PAGE = 100
+        const val MAX_REPOSITORY_PAGES = 5
         const val MAX_TREE_ENTRIES = 5000
         const val MAX_FILE_BYTES = 256 * 1024
     }

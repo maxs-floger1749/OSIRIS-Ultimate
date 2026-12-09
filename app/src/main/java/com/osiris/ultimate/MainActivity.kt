@@ -450,7 +450,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 val connected = runCatching { githubTokenStore.read() != null }.getOrDefault(false)
                 addMessage(
                     if (connected) "GitHub: проверенный токен сохранён на этом устройстве. Доступ только для чтения."
-                    else "GitHub: не подключён. Общедоступные репозитории доступны без токена; для списка личных репозиториев подключите токен с минимальными разрешениями read-only.",
+                    else "GitHub: не подключён. Общедоступные репозитории можно читать командами /github tree owner/repo и /github file owner/repo/путь без токена. Для /github repos и доступа к личным репозиториям подключите токен с минимальными read-only разрешениями.",
                     false
                 )
             }

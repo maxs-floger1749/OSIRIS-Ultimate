@@ -34,25 +34,85 @@ class GitHubApiClientTest {
             apiBase = "https://example.test"
         )
         val repos = client.listRepositories()
-        assertEquals("https://example.test/user/repos?per_page=100&sort=updated", requested)
+        assertEquals("https://example.test/user/repos?per_page=100&sort=updated&page=1", requested)
         assertEquals("test-token", suppliedToken)
         assertEquals("octo/project", repos.single().fullName)
         assertEquals("main", repos.single().defaultBranch)
     }
 
-    @Test fun treeEncodesBranchAndRejectsTruncatedTrees() {
+    @Test fun paginatesRepositoryListAndStopsOnShortPage() {
+        val requested = mutableListOf<String>()
+        val client = GitHubApiClient(
+            transport = GitHubHttpTransport { url, token ->
+                assertEquals("pagination-test-token", token)
+                requested += url
+                if (url.endsWith("page=1")) {
+                    "[" + (1..100).joinToString(",") { index ->
+                        org.json.JSONObject().put("full_name", "octo/repo$index").put("private", false).put("default_branch", "main").toString()
+                    } + "]"
+                } else """[{"full_name":"octo/last","private":true,"default_branch":"stable"}]"""
+            },
+            tokenProvider = { "pagination-test-token" },
+            apiBase = "https://example.test"
+        )
+        val repositories = client.listRepositories()
+        assertEquals(2, requested.size)
+        assertTrue(requested[0].endsWith("page=1"))
+        assertTrue(requested[1].endsWith("page=2"))
+        assertEquals(101, repositories.size)
+        assertEquals("octo/last", repositories.last().fullName)
+    }
+
+    @Test fun requiresTokenToListPersonalRepositories() {
+        val client = GitHubApiClient(
+            transport = GitHubHttpTransport { _, _ -> throw AssertionError("Network must not be called") },
+            tokenProvider = { null },
+            apiBase = "https://example.test"
+        )
+        try {
+            client.listRepositories()
+            throw AssertionError("Expected authentication requirement")
+        } catch (_: IllegalArgumentException) {
+            // Expected: /user/repos is an authenticated endpoint.
+        }
+    }
+
+    @Test fun treeResolvesBranchToTreeShaBeforeFetchingRecursiveTree() {
         val urls = mutableListOf<String>()
         val client = GitHubApiClient(
             transport = GitHubHttpTransport { url, _ ->
                 urls += url
-                if (url.endsWith("/repos/octo/project")) """{"default_branch":"feature/demo"}"""
-                else """{"truncated":false,"tree":[{"path":"app/src/Main.kt","type":"blob","size":12}]}"""
+                when {
+                    url.endsWith("/repos/octo/project") -> """{"default_branch":"main"}"""
+                    url.contains("/branches/feature%2Fdemo") -> """{"commit":{"commit":{"tree":{"sha":"tree-sha-123"}}}}"""
+                    else -> """{"truncated":false,"tree":[{"path":"app/src/Main.kt","type":"blob","size":12}]}"""
+                }
             },
             apiBase = "https://example.test"
         )
-        val entries = client.listTree("octo", "project")
-        assertTrue(urls.last().contains("feature%2Fdemo"))
+        val entries = client.listTree("octo", "project", "feature/demo")
+        assertTrue(urls.any { it.contains("/branches/feature%2Fdemo") })
+        assertTrue(urls.last().contains("/git/trees/tree-sha-123?recursive=1"))
         assertEquals("app/src/Main.kt", entries.single().path)
+    }
+
+    @Test fun rejectsTruncatedTrees() {
+        val client = GitHubApiClient(
+            transport = GitHubHttpTransport { url, _ ->
+                when {
+                    url.endsWith("/repos/octo/project") -> """{"default_branch":"main"}"""
+                    url.contains("/branches/main") -> """{"commit":{"commit":{"tree":{"sha":"tree-sha"}}}}"""
+                    else -> """{"truncated":true,"tree":[]}"""
+                }
+            },
+            apiBase = "https://example.test"
+        )
+        try {
+            client.listTree("octo", "project")
+            throw AssertionError("Expected truncated tree to be rejected")
+        } catch (_: GitHubApiException) {
+            // Expected: incomplete repository trees are never presented as complete.
+        }
     }
 
     @Test fun rejectsTraversalBeforeMakingRequest() {
