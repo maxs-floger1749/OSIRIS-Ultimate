@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.app.SearchManager
 import android.provider.Settings
 import android.os.Bundle
 import android.system.Os
@@ -287,6 +288,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         if (handleDeviceAction(chatInput.text)) return
 
+        if (handleWebSearch(chatInput.text)) return
+
         if (!modelReady) {
             addMessage("Мистер, сначала загрузите OSIRIS Neural или резервную модель.", false)
             return
@@ -442,6 +445,43 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     }
                 } catch (error: Exception) {
                     addMessage("Не удалось открыть настройки Android: ${error.message}", false)
+                }
+            }
+            .show()
+        return true
+    }
+
+
+    /**
+     * Hands an explicitly requested web search to the user's browser/search app.
+     * OSIRIS does not claim to have read or verified the resulting pages.
+     */
+    private fun handleWebSearch(message: String): Boolean {
+        val query = WebSearchCommandResolver.resolve(message) ?: return false
+        AlertDialog.Builder(this)
+            .setTitle("Передать поиск браузеру?")
+            .setMessage("Будет выполнен поиск: «$query». Результаты откроются во внешнем приложении.")
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Искать") { _, _ ->
+                val searchIntent = Intent(Intent.ACTION_WEB_SEARCH).apply {
+                    putExtra(SearchManager.QUERY, query)
+                }
+                try {
+                    startActivity(searchIntent)
+                } catch (_: ActivityNotFoundException) {
+                    val browserIntent = Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse("https://www.google.com/search").buildUpon()
+                            .appendQueryParameter("q", query)
+                            .build()
+                    )
+                    try {
+                        startActivity(browserIntent)
+                    } catch (error: Exception) {
+                        addMessage("Не удалось открыть поиск: ${error.message}", false)
+                    }
+                } catch (error: Exception) {
+                    addMessage("Не удалось открыть поиск: ${error.message}", false)
                 }
             }
             .show()
