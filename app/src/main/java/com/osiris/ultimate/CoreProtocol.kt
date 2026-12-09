@@ -50,16 +50,13 @@ object CoreProtocol {
             .also { checkSize(it, "request") }
     }
 
-    fun success(requestId: String, result: Any): JSONObject {
+    fun success(requestId: String, result: Any?): JSONObject {
         validateRequestId(requestId)
-        if (result === JSONObject.NULL) {
-            throw ProtocolException("success result must not be null")
-        }
         return JSONObject()
             .put("schema_version", SCHEMA_VERSION)
             .put("request_id", requestId)
             .put("status", "ok")
-            .put("result", result)
+            .put("result", result ?: JSONObject.NULL)
             .also { checkSize(it, "response") }
     }
 
@@ -96,7 +93,7 @@ object CoreProtocol {
         validateRequestId(value.opt("request_id") as? String ?: "")
         when (status) {
             "ok" -> {
-                if (!value.has("result") || value.opt("result") === JSONObject.NULL || value.has("error")) {
+                if (!value.has("result") || value.has("error")) {
                     throw ProtocolException("success response must contain only result")
                 }
             }

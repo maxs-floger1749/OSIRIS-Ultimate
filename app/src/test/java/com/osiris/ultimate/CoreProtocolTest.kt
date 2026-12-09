@@ -116,9 +116,13 @@ class CoreProtocolTest {
             .put("request_id", "r1")
             .put("status", "ok")
             .put("result", JSONObject.NULL)
-        assertThrows(CoreProtocol.ProtocolException::class.java) {
-            CoreProtocol.validateResponse(nullResult)
-        }
+        assertEquals(
+            JSONObject.NULL,
+            CoreProtocol.validateResponse(nullResult).get("result")
+        )
+        val nullableSuccess = CoreProtocol.success("r1", null)
+        assertTrue(nullableSuccess.has("result"))
+        assertEquals(JSONObject.NULL, CoreProtocol.validateResponse(nullableSuccess).get("result"))
 
         val unknownField = CoreProtocol.success("r1", "ok").put("future", true)
         assertThrows(CoreProtocol.ProtocolException::class.java) {
