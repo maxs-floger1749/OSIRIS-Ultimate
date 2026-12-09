@@ -76,6 +76,24 @@ class AnalyzerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must not be empty"):
             analyze_csv(path)
 
+    def test_rows_with_more_fields_than_header_are_rejected(self) -> None:
+        path = self.write_csv("name,score\nAlice,10,unexpected\n")
+        with self.assertRaisesRegex(ValueError, "more fields"):
+            analyze_csv(path)
+
+    def test_large_finite_numbers_do_not_overflow_statistics(self) -> None:
+        path = self.write_csv("value\n1e308\n1e308\n")
+        column = analyze_csv(path)["columns"]["value"]
+        self.assertEqual(column["mean"], 1e308)
+        self.assertEqual(column["median"], 1e308)
+        self.assertEqual(column["sample_stddev"], 0.0)
+
+    def test_median_of_large_opposite_values_is_finite(self) -> None:
+        path = self.write_csv("value\n-1e308\n1e308\n")
+        column = analyze_csv(path)["columns"]["value"]
+        self.assertEqual(column["median"], 0.0)
+        self.assertEqual(column["mean"], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

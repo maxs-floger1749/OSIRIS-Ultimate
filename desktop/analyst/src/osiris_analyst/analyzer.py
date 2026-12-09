@@ -6,7 +6,6 @@ import csv
 import math
 from collections import Counter
 from pathlib import Path
-from statistics import mean, median, stdev
 from typing import Any
 
 
@@ -60,6 +59,8 @@ def analyze_csv(path: str | Path, *, max_rows: int = 100_000) -> dict[str, Any]:
             row_count += 1
             if row_count > max_rows:
                 raise ValueError(f"CSV exceeds the {max_rows} row safety limit")
+            if None in row:
+                raise ValueError("CSV row contains more fields than the header")
             for name in columns:
                 raw = row.get(name)
                 value = "" if raw is None else str(raw).strip()
@@ -80,15 +81,39 @@ def analyze_csv(path: str | Path, *, max_rows: int = 100_000) -> dict[str, Any]:
         # A mixed column is categorical: silently excluding its text cells
         # from numeric statistics would produce misleading counts and means.
         if observed_count > 0 and len(values) == observed_count:
+            # Normalize before aggregation: sum(values) and variance can
+            # overflow even when every individual observation is finite.
+            scale = max(abs(value) for value in values)
+            normalized = (
+                [value / scale for value in values]
+                if scale else [0.0] * len(values)
+            )
+            normalized_mean = sum(normalized) / len(normalized)
+            average = normalized_mean * scale
+            ordered = sorted(values)
+            middle = len(ordered) // 2
+            median_value = (
+                ordered[middle]
+                if len(ordered) % 2
+                else ordered[middle - 1] / 2.0 + ordered[middle] / 2.0
+            )
+            sample_stddev = None
+            if len(values) > 1:
+                variance = sum(
+                    (value - normalized_mean) ** 2 for value in normalized
+                ) / (len(normalized) - 1)
+                candidate = scale * math.sqrt(variance)
+                sample_stddev = candidate if math.isfinite(candidate) else None
+
             result_columns[name] = {
                 "kind": "numeric",
                 "count": observed_count,
                 "missing": missing[name],
-                "min": min(values),
-                "max": max(values),
-                "mean": mean(values),
-                "median": median(values),
-                "sample_stddev": stdev(values) if len(values) > 1 else None,
+                "min": ordered[0],
+                "max": ordered[-1],
+                "mean": average if math.isfinite(average) else None,
+                "median": median_value,
+                "sample_stddev": sample_stddev,
             }
         else:
             result_columns[name] = {
