@@ -61,7 +61,7 @@ class AnalyzerTests(unittest.TestCase):
         self.assertEqual(column["unique"], 2)
 
     def test_empty_data_rows_are_reported(self) -> None:
-        path = self.write_csv("name,score\n,,\nAlice,\n")
+        path = self.write_csv("name,score\n,\nAlice,\n")
         report = analyze_csv(path)
         self.assertEqual(report["row_count"], 2)
         self.assertEqual(report["columns"]["score"]["missing"], 2)
