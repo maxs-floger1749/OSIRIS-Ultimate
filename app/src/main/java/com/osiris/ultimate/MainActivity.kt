@@ -282,6 +282,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             return
         }
 
+        if (GitHubCommandResolver.containsCredential(chatInput.text)) {
+            binding.messageInput.text.clear()
+            addMessage(
+                "Похоже, сообщение содержит токен GitHub. Оно не было сохранено и отправлено. Для подключения используйте /github connect и вставьте токен в защищённое поле.",
+                false
+            )
+            return
+        }
+
         binding.messageInput.text.clear()
         addMessage(chatInput.text, true)
 

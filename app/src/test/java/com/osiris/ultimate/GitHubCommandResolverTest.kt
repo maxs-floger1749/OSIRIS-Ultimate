@@ -5,6 +5,12 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class GitHubCommandResolverTest {
+    @Test fun detectsCommonGitHubCredentialFormats() {
+        assertEquals(true, GitHubCommandResolver.containsCredential("ghp_" + "a".repeat(36)))
+        assertEquals(true, GitHubCommandResolver.containsCredential("github_pat_" + "a_b".repeat(20)))
+        assertEquals(false, GitHubCommandResolver.containsCredential("обычное сообщение"))
+    }
+
     @Test fun resolvesConnectionAndReadCommands() {
         assertEquals(GitHubCommand.Status, GitHubCommandResolver.resolve("/github status"))
         assertEquals(GitHubCommand.Connect, GitHubCommandResolver.resolve("/github connect"))

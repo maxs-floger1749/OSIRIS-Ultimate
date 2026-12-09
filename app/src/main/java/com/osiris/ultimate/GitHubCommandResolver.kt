@@ -10,6 +10,11 @@ internal sealed class GitHubCommand {
 }
 
 internal object GitHubCommandResolver {
+    private val credentialPattern = Regex("(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})")
+
+    /** Prevent accidental token submission into the persistent chat transcript. */
+    fun containsCredential(input: String): Boolean = credentialPattern.containsMatchIn(input)
+
     fun resolve(input: String): GitHubCommand? {
         val text = input.trim()
         return when {
