@@ -344,7 +344,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
             }
             is BackgroundTaskCommand.Pause, is BackgroundTaskCommand.Resume, is BackgroundTaskCommand.Cancel, is BackgroundTaskCommand.Delete -> {
-                val matches = try { store.list().filter { it.id.startsWith(command.idPrefix, ignoreCase = true) } } catch (error: Exception) {
+                val idPrefix = when (command) {
+                    is BackgroundTaskCommand.Pause -> command.idPrefix
+                    is BackgroundTaskCommand.Resume -> command.idPrefix
+                    is BackgroundTaskCommand.Cancel -> command.idPrefix
+                    is BackgroundTaskCommand.Delete -> command.idPrefix
+                    else -> return true
+                }
+                val matches = try { store.list().filter { it.id.startsWith(idPrefix, ignoreCase = true) } } catch (error: Exception) {
                     addMessage("Не удалось найти задачу: ${error.message}", false)
                     return true
                 }
