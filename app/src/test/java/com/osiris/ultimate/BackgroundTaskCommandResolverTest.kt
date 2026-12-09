@@ -39,6 +39,6 @@ class BackgroundTaskCommandResolverTest {
     @Test
     fun rejectsOversizedAndControlCharacterResearchQueries() {
         assertNull(BackgroundTaskCommandResolver.resolve("исследуй: " + "x".repeat(301)))
-        assertNull(BackgroundTaskCommandResolver.resolve("исследуй: первая\\nвторая"))
+        assertNull(BackgroundTaskCommandResolver.resolve("исследуй: первая\nвторая"))
     }
 }
