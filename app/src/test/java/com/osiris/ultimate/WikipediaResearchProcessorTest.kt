@@ -35,6 +35,6 @@ class WikipediaResearchProcessorTest {
             """{"query":{"pages":{"1":{"index":1,"title":"Тест","extract":"Текст","fullurl":"https://example.com/evil"}}}}"""
         )
         assertEquals(1, articles.size)
-        assertEquals("https://ru.wikipedia.org/wiki/Тест", articles.single().url)
+        assertEquals("https://ru.wikipedia.org/wiki/%D0%A2%D0%B5%D1%81%D1%82", articles.single().url)
     }
 }
