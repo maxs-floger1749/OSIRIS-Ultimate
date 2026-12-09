@@ -41,6 +41,47 @@ class AndroidFirstSmokeTest {
     }
 
     @Test
+    fun privateModelAndTaskFilesAreExcludedFromAllAndroidBackups() {
+        val expected = listOf(
+            "file:osiris_neural.gguf",
+            "file:osiris_neural.gguf.tmp",
+            "file:osiris_neural.gguf.bak",
+            "file:qwen2.5-1.5b-instruct-q4_k_m.gguf",
+            "file:qwen2.5-1.5b-instruct-q4_k_m.gguf.tmp",
+            "file:qwen2.5-1.5b-instruct-q4_k_m.gguf.bak",
+            "file:background_tasks.json",
+            "file:background_tasks.json.tmp",
+            "file:background_tasks.json.restore",
+            "file:background_tasks.json.bak"
+        )
+        val fullBackup = readExcludedPaths(R.xml.backup_rules)
+        val extraction = readExcludedPaths(R.xml.data_extraction_rules)
+        expected.forEach { path ->
+            assertTrue("Missing full-backup exclusion: $path", path in fullBackup)
+            assertTrue("Missing extraction exclusion: $path", path in extraction)
+        }
+    }
+
+    private fun readExcludedPaths(resourceId: Int): Set<String> {
+        val parser = context.resources.getXml(resourceId)
+        val paths = mutableSetOf<String>()
+        try {
+            var event = parser.eventType
+            while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                if (event == org.xmlpull.v1.XmlPullParser.START_TAG && parser.name == "exclude") {
+                    val domain = parser.getAttributeValue(null, "domain")
+                    val path = parser.getAttributeValue(null, "path")
+                    if (domain != null && path != null) paths.add("$domain:$path")
+                }
+                event = parser.next()
+            }
+        } finally {
+            parser.close()
+        }
+        return paths
+    }
+
+    @Test
     fun chatHistorySurvivesStoreRecreationAndRemainsBounded() {
         val firstStore = ChatHistoryStore(context)
         firstStore.append(

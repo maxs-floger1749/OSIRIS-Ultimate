@@ -4,6 +4,17 @@
     <exclude domain="sharedpref" path="osiris_chat_history.xml" />
     <exclude domain="sharedpref" path="osiris_long_term_memory.xml" />
     <!-- Large local model files must never be copied into device/cloud backups. -->
-    <exclude domain="file" path="qwen2.5-1.5b-instruct-q4_k_m.gguf" />
     <exclude domain="file" path="qwen_model.tmp" />
+    <!-- Keep all active and transactional model files local to this device. -->
+    <exclude domain="file" path="osiris_neural.gguf" />
+    <exclude domain="file" path="osiris_neural.gguf.tmp" />
+    <exclude domain="file" path="osiris_neural.gguf.bak" />
+    <exclude domain="file" path="qwen2.5-1.5b-instruct-q4_k_m.gguf" />
+    <exclude domain="file" path="qwen2.5-1.5b-instruct-q4_k_m.gguf.tmp" />
+    <exclude domain="file" path="qwen2.5-1.5b-instruct-q4_k_m.gguf.bak" />
+    <!-- Queued goals and task output may contain private user data. -->
+    <exclude domain="file" path="background_tasks.json" />
+    <exclude domain="file" path="background_tasks.json.tmp" />
+    <exclude domain="file" path="background_tasks.json.restore" />
+    <exclude domain="file" path="background_tasks.json.bak" />
 </full-backup-content>

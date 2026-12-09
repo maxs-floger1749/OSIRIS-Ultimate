@@ -4,9 +4,21 @@
         <!-- Do not upload private OSIRIS conversations to cloud backup. -->
         <exclude domain="sharedpref" path="osiris_chat_history.xml" />
         <exclude domain="sharedpref" path="osiris_long_term_memory.xml" />
-        <!-- Keep the multi-gigabyte local model out of cloud and device transfer. -->
-        <exclude domain="file" path="qwen2.5-1.5b-instruct-q4_k_m.gguf" />
+        <!-- Keep the legacy temporary model name excluded. -->
         <exclude domain="file" path="qwen_model.tmp" />
+        <!-- Keep model candidates, backups, and queued private task data local. -->
+        <!-- Keep all active and transactional model files local to this device. -->
+        <exclude domain="file" path="osiris_neural.gguf" />
+        <exclude domain="file" path="osiris_neural.gguf.tmp" />
+        <exclude domain="file" path="osiris_neural.gguf.bak" />
+        <exclude domain="file" path="qwen2.5-1.5b-instruct-q4_k_m.gguf" />
+        <exclude domain="file" path="qwen2.5-1.5b-instruct-q4_k_m.gguf.tmp" />
+        <exclude domain="file" path="qwen2.5-1.5b-instruct-q4_k_m.gguf.bak" />
+        <!-- Queued goals and task output may contain private user data. -->
+        <exclude domain="file" path="background_tasks.json" />
+        <exclude domain="file" path="background_tasks.json.tmp" />
+        <exclude domain="file" path="background_tasks.json.restore" />
+        <exclude domain="file" path="background_tasks.json.bak" />
     </cloud-backup>
     <device-transfer>
         <!-- Keep private conversation and memory on the original device. -->
