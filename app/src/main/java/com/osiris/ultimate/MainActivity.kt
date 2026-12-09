@@ -391,11 +391,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     "• /github repos — список репозиториев\n" +
                     "• /github tree owner/repo [ветка] — дерево файлов\n" +
                     "• /github file owner/repo/путь — чтение файла\n\n" +
-                    "• /github connect — защищённо сохранить токен; /github status; /github disconnect\n" +
-                    "• /github repos — список репозиториев\n" +
-                    "• /github tree owner/repo [ветка] — дерево файлов\n" +
-                    "• /github file owner/repo/путь — чтение файла\n\n" +
-                    "Сейчас фоновое исследование ограничено русской Wikipedia. Автономное изменение кода и запись в GitHub пока не подключены.",
+"Сейчас фоновое исследование ограничено русской Wikipedia. Автономное изменение кода и запись в GitHub пока не подключены.",
                 false
             )
             is BackgroundTaskCommand.Pause, is BackgroundTaskCommand.Resume, is BackgroundTaskCommand.Cancel, is BackgroundTaskCommand.Delete -> {
