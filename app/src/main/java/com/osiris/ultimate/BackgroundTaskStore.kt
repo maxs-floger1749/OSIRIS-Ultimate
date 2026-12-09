@@ -167,7 +167,7 @@ internal class BackgroundTaskStore(private val directory: File) {
                     Status.valueOf(o.getString("status")), o.getInt("progress"), o.optString("currentStep", ""),
                     o.optString("output", ""), o.optInt("retryCount", 0), o.getLong("createdAtMillis"), o.getLong("updatedAtMillis"))
             }
-            require(tasks.size <= MAX_TASKS) { "Task store exceeds its maximum record count." }
+            require(tasks.size <= maxTasks) { "Task store exceeds its maximum record count." }
             require(tasks.map { it.id }.distinct().size == tasks.size) { "Duplicate task identifiers." }
             tasks.forEach { task ->
                 require(task.id.isNotBlank() && task.id.length <= 128) { "Invalid task identifier." }
