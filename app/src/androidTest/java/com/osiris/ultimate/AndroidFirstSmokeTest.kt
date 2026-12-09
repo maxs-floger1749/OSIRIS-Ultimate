@@ -107,6 +107,29 @@ class AndroidFirstSmokeTest {
     }
 
     @Test
+    fun legacySensitiveAndCorruptMemoryFactsAreFilteredOnLoad() {
+        val legacy = org.json.JSONArray()
+            .put(org.json.JSONObject()
+                .put("text", "password=hunter2")
+                .put("createdAt", 1L)
+                .put("updatedAt", 1L))
+            .put(org.json.JSONObject()
+                .put("text", "Предпочитаю русский язык")
+                .put("createdAt", 2L)
+                .put("updatedAt", 2L))
+            .put(org.json.JSONObject()
+                .put("text", "Повреждённая дата")
+                .put("createdAt", 10L)
+                .put("updatedAt", 5L))
+        context.getSharedPreferences("osiris_long_term_memory", 0)
+            .edit().putString("facts", legacy.toString()).commit()
+
+        val facts = MemoryStore(context).load()
+
+        assertEquals(listOf("Предпочитаю русский язык"), facts.map { it.text })
+    }
+
+    @Test
     fun explicitMemorySurvivesStoreRecreationAndCanBeDeleted() {
         val firstStore = MemoryStore(context)
         assertEquals(
