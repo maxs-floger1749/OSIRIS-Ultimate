@@ -381,7 +381,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     "• отмени задачу ID / удали задачу ID (только завершённую)\n" +
                     "• память / запомни: факт / забудь: факт\n" +
                     "• анализ CSV — кнопка файла рядом с полем ввода\n" +
-                    "• голосовой ввод — кнопка микрофона\n\n" +
+                    "• голосовой ввод — кнопка микрофона\n" +
+                    "• /github connect — защищённо сохранить токен; /github status; /github disconnect\n" +
+                    "• /github repos — список репозиториев\n" +
+                    "• /github tree owner/repo [ветка] — дерево файлов\n" +
+                    "• /github file owner/repo/путь — чтение файла\n\n" +
                     "Сейчас фоновое исследование ограничено русской Wikipedia. Автономное изменение кода и запись в GitHub пока не подключены.",
                 false
             )
