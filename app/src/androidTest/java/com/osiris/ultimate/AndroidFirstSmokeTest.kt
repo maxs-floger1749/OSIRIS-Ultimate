@@ -3,11 +3,6 @@ package com.osiris.ultimate
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.espresso.Espresso.onView
-import androidx.test.espresso.assertion.ViewAssertions.matches
-import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
-import androidx.test.espresso.matcher.ViewMatchers.withId
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -27,10 +22,23 @@ class AndroidFirstSmokeTest {
 
     @Test
     fun mainActivityLaunchesAndShowsStatusEvenWithoutNativeRuntime() {
-        ActivityScenario.launch(MainActivity::class.java).use {
-            onView(withId(R.id.statusText)).check(matches(isDisplayed()))
-            onView(withId(R.id.messageInput)).check(matches(isDisplayed()))
-            onView(withId(R.id.sendButton)).check(matches(isDisplayed()))
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val decorView = activity.window.decorView
+                assertTrue("Activity window should be visible", decorView.isShown)
+                assertTrue(
+                    "Status text should be visible",
+                    activity.findViewById<android.widget.TextView>(R.id.statusText).isShown
+                )
+                assertTrue(
+                    "Message input should be visible",
+                    activity.findViewById<android.widget.EditText>(R.id.messageInput).isShown
+                )
+                assertTrue(
+                    "Send button should be visible",
+                    activity.findViewById<android.view.View>(R.id.sendButton).isShown
+                )
+            }
         }
     }
 
@@ -101,9 +109,9 @@ class AndroidFirstSmokeTest {
 
         val restored = ChatHistoryStore(context).load()
 
-        assertEquals(1, restored.size)
-        assertEquals("Проверка сохранения", restored.single().content)
-        assertEquals(ChatMessage.ROLE_USER, restored.single().role)
+        assertTrue(restored.size == 1)
+        assertTrue(restored.single().content == "Проверка сохранения")
+        assertTrue(restored.single().role == ChatMessage.ROLE_USER)
     }
 
     @Test
@@ -126,19 +134,19 @@ class AndroidFirstSmokeTest {
 
         val facts = MemoryStore(context).load()
 
-        assertEquals(listOf("Предпочитаю русский язык"), facts.map { it.text })
+        assertTrue(facts.map { it.text } == listOf("Предпочитаю русский язык"))
     }
 
     @Test
     fun explicitMemorySurvivesStoreRecreationAndCanBeDeleted() {
         val firstStore = MemoryStore(context)
-        assertEquals(
-            MemoryStore.RememberResult.SAVED,
-            firstStore.remember("Предпочитаю русский язык")
+        assertTrue(
+            firstStore.remember("Предпочитаю русский язык") ==
+                MemoryStore.RememberResult.SAVED
         )
 
         val restoredStore = MemoryStore(context)
-        assertEquals("Предпочитаю русский язык", restoredStore.load().single().text)
+        assertTrue(restoredStore.load().single().text == "Предпочитаю русский язык")
         assertTrue(restoredStore.forget("русский язык"))
         assertTrue(restoredStore.load().isEmpty())
     }
