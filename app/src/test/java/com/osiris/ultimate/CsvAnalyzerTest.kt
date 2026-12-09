@@ -70,7 +70,7 @@ class CsvAnalyzerTest {
 
     @Test
     fun countsDelimitedBlankRowsAsMissingValues() {
-        val report = CsvAnalyzer.analyze("blank.csv", "name,score\\n,\\nAlice,\\n")
+        val report = CsvAnalyzer.analyze("blank.csv", "name,score\n,\nAlice,\n")
         assertEquals(2, report.rowCount)
         assertEquals(2, report.columns.first { it.name == "score" }.missing)
     }
