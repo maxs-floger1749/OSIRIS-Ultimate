@@ -35,6 +35,12 @@ class AndroidFirstSmokeTest {
     }
 
     @Test
+    fun installedAppResolverCanSeeTheAppsOwnLauncherEntry() {
+        val matches = InstalledAppResolver.find(context, "OSIRIS")
+        assertTrue(matches.any { it.packageName == context.packageName })
+    }
+
+    @Test
     fun chatHistorySurvivesStoreRecreationAndRemainsBounded() {
         val firstStore = ChatHistoryStore(context)
         firstStore.append(
