@@ -126,5 +126,13 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
-          script: bash ./gradlew --no-daemon --stacktrace -Posiris.ciNoNative=true :app:connectedDebugAndroidTest
+          script: |
+            set -euo pipefail
+            # Ensure the AVD is awake and its keyguard is dismissed before Espresso launches activities.
+            adb wait-for-device
+            adb shell input keyevent KEYCODE_WAKEUP || true
+            adb shell wm dismiss-keyguard || true
+            adb shell input keyevent 82 || true
+            adb shell settings put global stay_on_while_plugged_in 7 || true
+            bash ./gradlew --no-daemon --stacktrace -Posiris.ciNoNative=true :app:connectedDebugAndroidTest
 
