@@ -343,6 +343,48 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     addMessage("Фоновые задачи (последние 20):\n\n$report", false)
                 }
             }
+            is BackgroundTaskCommand.Details -> {
+                val matches = try {
+                    store.list().filter { it.id.startsWith(command.idPrefix, ignoreCase = true) }
+                } catch (error: Exception) {
+                    addMessage("Не удалось прочитать задачу: ${error.message}", false)
+                    emptyList()
+                }
+                when (matches.size) {
+                    0 -> addMessage("Задача с таким ID не найдена.", false)
+                    1 -> {
+                        val task = matches.single()
+                        val updated = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(task.updatedAtMillis))
+                        val report = buildString {
+                            append("Задача ${task.id}\n")
+                            append("Название: ${task.title}\n")
+                            append("Статус: ${taskStatusLabel(task.status)} • ${task.progress}%\n")
+                            append("Цель: ${task.goal}\n")
+                            append("Разрешения: ${task.permissionScope}\n")
+                            append("Этап: ${task.currentStep.ifBlank { "не указан" }}\n")
+                            append("Повторные попытки: ${task.retryCount}\n")
+                            append("Обновлена: $updated\n")
+                            append("\nПолный результат:\n")
+                            append(task.output.ifBlank { "Результат пока не сохранён." })
+                        }
+                        addMessage(report, false)
+                    }
+                    else -> addMessage("Префикс ID неоднозначен. Укажите больше символов.", false)
+                }
+            }
+            BackgroundTaskCommand.Help -> addMessage(
+                "Команды OSIRIS:\n" +
+                    "• исследуй: тема — запустить исследование в русской Wikipedia\n" +
+                    "• задачи — список фоновых задач\n" +
+                    "• покажи задачу ID — полный результат и параметры задачи\n" +
+                    "• пауза задача ID / продолжи задачу ID\n" +
+                    "• отмени задачу ID / удали задачу ID (только завершённую)\n" +
+                    "• память / запомни: факт / забудь: факт\n" +
+                    "• анализ CSV — кнопка файла рядом с полем ввода\n" +
+                    "• голосовой ввод — кнопка микрофона\n\n" +
+                    "Сейчас фоновое исследование ограничено русской Wikipedia. Автономное изменение кода и запись в GitHub пока не подключены.",
+                false
+            )
             is BackgroundTaskCommand.Pause, is BackgroundTaskCommand.Resume, is BackgroundTaskCommand.Cancel, is BackgroundTaskCommand.Delete -> {
                 val idPrefix = when (command) {
                     is BackgroundTaskCommand.Pause -> command.idPrefix

@@ -37,6 +37,21 @@ class BackgroundTaskCommandResolverTest {
     }
 
     @Test
+    fun resolvesTaskDetailsAndHelpCommands() {
+        val id = "a1b2c3d4-1234"
+        assertEquals(BackgroundTaskCommand.Details(id), BackgroundTaskCommandResolver.resolve("покажи задачу $id"))
+        assertEquals(BackgroundTaskCommand.Details(id), BackgroundTaskCommandResolver.resolve("/task $id"))
+        assertEquals(BackgroundTaskCommand.Help, BackgroundTaskCommandResolver.resolve("ПОМОЩЬ"))
+        assertEquals(BackgroundTaskCommand.Help, BackgroundTaskCommandResolver.resolve("/help"))
+    }
+
+    @Test
+    fun rejectsMalformedTaskDetailsCommands() {
+        assertNull(BackgroundTaskCommandResolver.resolve("покажи задачу nope"))
+        assertNull(BackgroundTaskCommandResolver.resolve("/task 1234"))
+    }
+
+    @Test
     fun rejectsOversizedAndControlCharacterResearchQueries() {
         assertNull(BackgroundTaskCommandResolver.resolve("исследуй: " + "x".repeat(301)))
         assertNull(BackgroundTaskCommandResolver.resolve("исследуй: первая\nвторая"))

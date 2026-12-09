@@ -10,6 +10,8 @@ internal sealed class BackgroundTaskCommand {
     data class Resume(val idPrefix: String) : BackgroundTaskCommand()
     data class Cancel(val idPrefix: String) : BackgroundTaskCommand()
     data class Delete(val idPrefix: String) : BackgroundTaskCommand()
+    data class Details(val idPrefix: String) : BackgroundTaskCommand()
+    object Help : BackgroundTaskCommand()
 }
 
 internal object BackgroundTaskCommandResolver {
@@ -21,6 +23,9 @@ internal object BackgroundTaskCommandResolver {
         val text = input.trim()
         val lower = text.lowercase(Locale.ROOT)
         if (lower == "задачи" || lower == "/tasks") return BackgroundTaskCommand.ListTasks
+        if (lower == "помощь" || lower == "/help") return BackgroundTaskCommand.Help
+        val details = Regex("^(покажи задачу|/task)\\s+([a-fA-F0-9-]{8,36})$", RegexOption.IGNORE_CASE).matchEntire(text)
+        if (details != null) return BackgroundTaskCommand.Details(details.groupValues[2])
 
         val researchPrefix = researchPrefixes.firstOrNull(lower::startsWith)
         if (researchPrefix != null) {
