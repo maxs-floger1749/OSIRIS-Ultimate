@@ -164,7 +164,7 @@ object CsvAnalyzer {
         }
         fun finishRow() {
             finishCell()
-            if (row.any { it.isNotEmpty() } || rows.isEmpty()) rows.add(row)
+            if (row.size > 1 || row.any { it.isNotEmpty() } || rows.isEmpty()) rows.add(row)
             require(rows.size <= MAX_ROWS + 1) { "CSV превышает лимит $MAX_ROWS строк" }
             row = mutableListOf()
         }

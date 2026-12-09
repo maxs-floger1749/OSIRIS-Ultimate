@@ -69,6 +69,13 @@ class CsvAnalyzerTest {
     }
 
     @Test
+    fun countsDelimitedBlankRowsAsMissingValues() {
+        val report = CsvAnalyzer.analyze("blank.csv", "name,score\\n,\\nAlice,\\n")
+        assertEquals(2, report.rowCount)
+        assertEquals(2, report.columns.first { it.name == "score" }.missing)
+    }
+
+    @Test
     fun rejectsQuoteInsideUnquotedField() {
         assertThrows(IllegalArgumentException::class.java) {
             CsvAnalyzer.analyze("bad.csv", "name,value\nAl\"ice,2")
