@@ -15,7 +15,7 @@ internal class BackgroundTaskScheduler(context: Context) {
     private val workManager = WorkManager.getInstance(appContext)
     private val store = (appContext as OsirisApplication).taskStore
 
-    fun enqueue(taskId: String, requiresNetwork: Boolean = false) {
+    fun enqueue(taskId: String, requiresNetwork: Boolean = false, replaceExisting: Boolean = false) {
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(if (requiresNetwork) NetworkType.CONNECTED else NetworkType.NOT_REQUIRED)
             .build()
@@ -24,7 +24,8 @@ internal class BackgroundTaskScheduler(context: Context) {
             .setConstraints(constraints)
             .setBackoffCriteria( androidx.work.BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
-        workManager.enqueueUniqueWork(uniqueName(taskId), ExistingWorkPolicy.KEEP, request)
+        val policy = if (replaceExisting) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
+        workManager.enqueueUniqueWork(uniqueName(taskId), policy, request)
     }
 
     fun pause(taskId: String) {
@@ -40,7 +41,9 @@ internal class BackgroundTaskScheduler(context: Context) {
         if (task.status == BackgroundTaskStore.Status.PAUSED ||
             task.status == BackgroundTaskStore.Status.FAILED) {
             store.transition(taskId, BackgroundTaskStore.Status.QUEUED)
-            enqueue(taskId, requiresNetwork)
+            // Resume must replace an old WorkRequest that may still be cancelling.
+            // KEEP could ignore this request and strand the durable task in QUEUED.
+            enqueue(taskId, requiresNetwork, replaceExisting = true)
         }
     }
 
