@@ -27,7 +27,8 @@ internal object ModelFileInstaller {
         backup: File,
         minimumFileSizeBytes: Long,
         unloadCurrent: () -> Unit,
-        loadModel: (String) -> Boolean
+        loadModel: (String) -> Boolean,
+        deleteBackup: (File) -> Boolean = { it.delete() }
     ): Result {
         require(minimumFileSizeBytes >= 4L) { "Minimum GGUF size must be at least four bytes." }
         val parent = target.absoluteFile.parentFile
@@ -77,7 +78,12 @@ internal object ModelFileInstaller {
                 candidateInstalled = true
 
                 if (loadModel(target.absolutePath)) {
-                    if (backup.exists()) backup.delete()
+                    // A leftover backup is interpreted as an interrupted install
+                    // on the next launch. Never report success while it can still
+                    // roll back a candidate that was already accepted by JNI.
+                    if (backup.exists() && !deleteBackup(backup)) {
+                        throw IOException("Unable to finalize model installation backup cleanup.")
+                    }
                     return Result(candidateLoaded = true, previousModelRestored = false)
                 }
 

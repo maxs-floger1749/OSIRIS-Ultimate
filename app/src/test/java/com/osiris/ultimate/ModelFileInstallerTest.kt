@@ -22,6 +22,33 @@ class ModelFileInstallerTest {
     }
 
     @Test
+    fun backupCleanupFailureRollsBackCandidateAndReloadsPreviousModel() = withDirectory { directory ->
+        val target = File(directory, "model.gguf").apply { writeText("old-working-model") }
+        val backup = File(directory, "model.gguf.bak")
+        val loaded = mutableListOf<String>()
+
+        val result = ModelFileInstaller.installAndLoad(
+            source = ByteArrayInputStream("GGUFnew-model".toByteArray()),
+            target = target,
+            temporary = File(directory, "model.gguf.tmp"),
+            backup = backup,
+            minimumFileSizeBytes = 4,
+            unloadCurrent = {},
+            loadModel = { path ->
+                loaded += File(path).readText()
+                true
+            },
+            deleteBackup = { false }
+        )
+
+        assertFalse(result.candidateLoaded)
+        assertTrue(result.previousModelRestored)
+        assertEquals("old-working-model", target.readText())
+        assertEquals(listOf("GGUFnew-model", "old-working-model"), loaded)
+        assertFalse(backup.exists())
+    }
+
+    @Test
     fun failedCandidateRestoresAndReloadsPreviousModel() = withDirectory { directory ->
         val target = File(directory, "model.gguf").apply { writeText("old-working-model") }
         val loadedPaths = mutableListOf<String>()
