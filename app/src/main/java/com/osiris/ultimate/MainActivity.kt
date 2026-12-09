@@ -288,6 +288,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         if (handleDeviceAction(chatInput.text)) return
 
+        if (handlePhoneAction(chatInput.text)) return
+
         if (handleWebSearch(chatInput.text)) return
 
         if (!modelReady) {
