@@ -61,6 +61,12 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(response["request_id"], "r1")
         self.assertEqual(response["status"], "ok")
 
+    def test_null_is_a_valid_success_result(self):
+        response = make_response("r1", result=None)
+        self.assertEqual(response["status"], "ok")
+        self.assertIn("result", response)
+        self.assertIsNone(response["result"])
+
     def test_error_response_is_structured(self):
         response = make_error("r1", "NOT_FOUND", "No such item")
         self.assertEqual(response["error"]["code"], "NOT_FOUND")

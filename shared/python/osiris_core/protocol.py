@@ -10,6 +10,7 @@ SCHEMA_VERSION = "1.0"
 _MAX_ENVELOPE_BYTES = 1_048_576
 _TOKEN = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 _OPERATION = re.compile(r"^[a-z][a-z0-9_.-]{0,63}$")
+_UNSET = object()
 
 
 class ProtocolError(ValueError):
@@ -66,11 +67,20 @@ def parse_request(value: Any) -> dict[str, Any]:
     return normalized
 
 
-def make_response(request_id: str, *, result: Any = None, error: Mapping[str, str] | None = None) -> dict[str, Any]:
-    """Create exactly one success or error response, preserving request identity."""
+def make_response(
+    request_id: str,
+    *,
+    result: Any = _UNSET,
+    error: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """Create exactly one success or error response, preserving request identity.
+
+    JSON null is a valid success result; a private sentinel distinguishes it
+    from an omitted result argument.
+    """
     if not isinstance(request_id, str) or not _TOKEN.fullmatch(request_id):
         raise ProtocolError("request_id must be 1-128 safe identifier characters")
-    if (error is None) == (result is None):
+    if (error is None) == (result is _UNSET):
         raise ProtocolError("provide exactly one of result or error")
     if error is not None:
         if set(error) != {"code", "message"}:
