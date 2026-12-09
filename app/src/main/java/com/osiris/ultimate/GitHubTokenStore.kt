@@ -52,9 +52,25 @@ internal class GitHubTokenStore(context: Context) {
                 }
             }.toByteArray()
             val temp = File(file.parentFile, "${file.name}.tmp")
+            val backup = File(file.parentFile, "${file.name}.bak")
             temp.outputStream().use { output -> output.write(bytes); output.fd.sync() }
-            if (file.exists() && !file.delete()) throw IllegalStateException("Не удалось обновить защищённые данные.")
-            if (!temp.renameTo(file)) throw IllegalStateException("Не удалось сохранить защищённые данные.")
+            if (backup.exists() && !backup.delete()) {
+                temp.delete()
+                throw IllegalStateException("Не удалось подготовить резервную копию защищённых данных.")
+            }
+            val hadPrevious = file.exists()
+            if (hadPrevious && !file.renameTo(backup)) {
+                temp.delete()
+                throw IllegalStateException("Не удалось сохранить предыдущие защищённые данные.")
+            }
+            if (!temp.renameTo(file)) {
+                if (hadPrevious && !backup.renameTo(file)) {
+                    throw IllegalStateException("Не удалось сохранить новые данные или восстановить предыдущие.")
+                }
+                temp.delete()
+                throw IllegalStateException("Не удалось сохранить защищённые данные.")
+            }
+            backup.delete()
         } finally {
             aes.fill(0)
         }
@@ -62,6 +78,10 @@ internal class GitHubTokenStore(context: Context) {
 
     @Synchronized
     fun read(): String? {
+        val backup = File(file.parentFile, "${file.name}.bak")
+        if (!file.exists() && backup.exists() && !backup.renameTo(file)) {
+            throw IllegalStateException("Не удалось восстановить резервную копию защищённых данных.")
+        }
         if (!file.exists()) return null
         val input = DataInputStream(ByteArrayInputStream(file.readBytes()))
         require(input.readInt() == 1) { "Неизвестный формат защищённых данных." }
@@ -91,6 +111,7 @@ internal class GitHubTokenStore(context: Context) {
     fun clear() {
         file.delete()
         File(file.parentFile, "${file.name}.tmp").delete()
+        File(file.parentFile, "${file.name}.bak").delete()
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
     }
