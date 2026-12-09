@@ -5,6 +5,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubApiClientTest {
+    @Test fun verifiesTokenAgainstAuthenticatedUserEndpoint() {
+        var requested = ""
+        var suppliedToken: String? = null
+        val client = GitHubApiClient(
+            transport = GitHubHttpTransport { url, token ->
+                requested = url
+                suppliedToken = token
+                """{"login":"octocat"}"""
+            },
+            apiBase = "https://example.test"
+        )
+        assertEquals("octocat", client.verifyToken("synthetic-test-token"))
+        assertEquals("https://example.test/user", requested)
+        assertEquals("synthetic-test-token", suppliedToken)
+    }
+
     @Test fun listsRepositoriesUsingAuthenticatedReadOnlyEndpoint() {
         var requested = ""
         var suppliedToken: String? = null
