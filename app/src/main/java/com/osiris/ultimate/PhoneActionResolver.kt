@@ -11,6 +11,7 @@ internal object PhoneActionResolver {
 
     private val dialPrefixes = listOf("позвони ", "набери номер ", "call ")
     private val smsPrefixes = listOf("отправь смс ", "напиши смс ", "смс ")
+    private val smsPayloadPattern = Regex("^([+0-9][+0-9() -]{3,24})\\s+(.+)$")
 
     fun resolve(input: String): PhoneAction? {
         val command = input.trim()
@@ -18,10 +19,9 @@ internal object PhoneActionResolver {
         val smsPrefix = smsPrefixes.firstOrNull(lower::startsWith)
         if (smsPrefix != null) {
             val payload = command.drop(smsPrefix.length).trim()
-            val separator = payload.indexOfFirst(Char::isWhitespace)
-            if (separator <= 0) return null
-            val number = normalizeNumber(payload.substring(0, separator)) ?: return null
-            val message = payload.substring(separator).trim()
+            val match = smsPayloadPattern.matchEntire(payload) ?: return null
+            val number = normalizeNumber(match.groupValues[1]) ?: return null
+            val message = match.groupValues[2].trim()
             if (message.isEmpty() || message.length > MAX_SMS_CHARS || message.any(Char::isISOControl)) return null
             return PhoneAction.Sms(number, message)
         }

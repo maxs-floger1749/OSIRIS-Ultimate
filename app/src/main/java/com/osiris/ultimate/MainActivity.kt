@@ -454,6 +454,48 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
 
+
+    /** Opens the dialer or SMS composer; Android always leaves the final action to the user. */
+    private fun handlePhoneAction(message: String): Boolean {
+        return when (val action = PhoneActionResolver.resolve(message)) {
+            null -> false
+            is PhoneAction.Dial -> {
+                AlertDialog.Builder(this)
+                    .setTitle("Открыть набор номера?")
+                    .setMessage("Будет открыт номер ${action.number}. Вызов начнётся только после вашего нажатия в приложении телефона.")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Открыть") { _, _ ->
+                        try {
+                            startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", action.number, null)))
+                        } catch (error: Exception) {
+                            addMessage("Не удалось открыть набор номера: ${error.message}", false)
+                        }
+                    }
+                    .show()
+                true
+            }
+            is PhoneAction.Sms -> {
+                AlertDialog.Builder(this)
+                    .setTitle("Открыть новое SMS?")
+                    .setMessage("Будет подготовлено сообщение для ${action.number}. Отправку вы подтвердите самостоятельно.")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Продолжить") { _, _ ->
+                        try {
+                            val intent = Intent(
+                                Intent.ACTION_SENDTO,
+                                Uri.fromParts("smsto", action.number, null)
+                            ).putExtra("sms_body", action.message)
+                            startActivity(intent)
+                        } catch (error: Exception) {
+                            addMessage("Не удалось открыть SMS: ${error.message}", false)
+                        }
+                    }
+                    .show()
+                true
+            }
+        }
+    }
+
     /**
      * Hands an explicitly requested web search to the user's browser/search app.
      * OSIRIS does not claim to have read or verified the resulting pages.
