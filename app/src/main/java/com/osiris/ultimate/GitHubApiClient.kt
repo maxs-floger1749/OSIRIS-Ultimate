@@ -70,6 +70,13 @@ internal class GitHubApiClient(
     private val tokenProvider: () -> String? = { null },
     private val apiBase: String = "https://api.github.com"
 ) {
+    fun verifyToken(token: String): String {
+        require(token.isNotBlank()) { "Токен пуст." }
+        val user = JSONObject(transport.get("$apiBase/user", token))
+        return user.optString("login").takeIf { it.isNotBlank() }
+            ?: throw GitHubApiException("GitHub не вернул имя пользователя для токена.")
+    }
+
     fun listRepositories(): List<GitHubRepository> {
         val json = JSONArray(transport.get("$apiBase/user/repos?per_page=100&sort=updated", tokenProvider()))
         return (0 until json.length()).map { index ->

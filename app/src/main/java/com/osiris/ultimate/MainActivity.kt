@@ -18,6 +18,8 @@ import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.EditText
+import android.text.InputType
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,6 +45,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var memoryStore: MemoryStore
     private lateinit var coreDispatcher: AndroidCoreDispatcher
     private lateinit var chatService: AndroidChatService
+    private val githubTokenStore by lazy { GitHubTokenStore(applicationContext) }
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var tts: TextToSpeech? = null
@@ -286,6 +289,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         if (handleBackgroundTaskCommand(chatInput.text)) return
 
+        if (handleGitHubCommand(chatInput.text)) return
+
         if (handleInstalledAppCommand(chatInput.text)) return
 
         if (handleDeviceAction(chatInput.text)) return
@@ -382,6 +387,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     "• память / запомни: факт / забудь: факт\n" +
                     "• анализ CSV — кнопка файла рядом с полем ввода\n" +
                     "• голосовой ввод — кнопка микрофона\n" +
+                    "• /github connect — защищённо подключить токен; /github status; /github disconnect\n" +
+                    "• /github repos — список репозиториев\n" +
+                    "• /github tree owner/repo [ветка] — дерево файлов\n" +
+                    "• /github file owner/repo/путь — чтение файла\n\n" +
                     "• /github connect — защищённо сохранить токен; /github status; /github disconnect\n" +
                     "• /github repos — список репозиториев\n" +
                     "• /github tree owner/repo [ветка] — дерево файлов\n" +
@@ -426,6 +435,142 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
         return true
+    }
+
+    /** GitHub access is opt-in and read-only; credential input is never added to chat history. */
+    private fun handleGitHubCommand(message: String): Boolean {
+        val command = GitHubCommandResolver.resolve(message) ?: return false
+        when (command) {
+            GitHubCommand.Status -> {
+                val connected = runCatching { githubTokenStore.read() != null }.getOrDefault(false)
+                addMessage(
+                    if (connected) "GitHub: проверенный токен сохранён на этом устройстве. Доступ только для чтения."
+                    else "GitHub: не подключён. Общедоступные репозитории доступны без токена; для списка личных репозиториев подключите токен с минимальными разрешениями read-only.",
+                    false
+                )
+            }
+            GitHubCommand.Connect -> showGitHubTokenDialog()
+            GitHubCommand.Disconnect -> {
+                try {
+                    githubTokenStore.clear()
+                    addMessage("Токен GitHub удалён с устройства.", false)
+                } catch (error: Exception) {
+                    addMessage("Не удалось удалить токен GitHub: ${error.message ?: "ошибка хранилища"}", false)
+                }
+            }
+            GitHubCommand.Repositories -> runGitHubRead("список репозиториев") {
+                val repos = githubClient().listRepositories()
+                if (repos.isEmpty()) "GitHub не вернул репозитории."
+                else repos.take(50).joinToString("\n") { repo ->
+                    "${repo.fullName} • ${if (repo.private) "private" else "public"} • ветка: ${repo.defaultBranch}"
+                } + if (repos.size > 50) "\nПоказаны первые 50 репозиториев." else ""
+            }
+            is GitHubCommand.Tree -> runGitHubRead("дерево ${command.owner}/${command.repo}") {
+                val entries = githubClient().listTree(command.owner, command.repo, command.branch)
+                if (entries.isEmpty()) "Репозиторий пуст или дерево недоступно."
+                else entries.take(100).joinToString("\n") { entry ->
+                    "${if (entry.type == "tree") "📁" else "📄"} ${entry.path}" +
+                        if (entry.type == "blob") " (${entry.size} Б)" else ""
+                } + if (entries.size > 100) "\nПоказаны первые 100 из ${entries.size} записей." else ""
+            }
+            is GitHubCommand.File -> runGitHubRead("файл ${command.owner}/${command.repo}/${command.path}") {
+                val file = githubClient().readFile(command.owner, command.repo, command.path)
+                val display = file.content.take(16_000)
+                "Файл: ${file.path} • ${file.size} Б\n\n${display}" +
+                    if (file.content.length > display.length) "\n\n[Показана первая часть файла.]" else ""
+            }
+        }
+        return true
+    }
+
+    private fun githubClient(): GitHubApiClient = GitHubApiClient(
+        transport = UrlConnectionGitHubTransport(),
+        tokenProvider = { githubTokenStore.read() }
+    )
+
+    private fun showGitHubTokenDialog() {
+        val input = EditText(this).apply {
+            hint = "ghp_… или github_pat_…"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Подключить GitHub")
+            .setMessage(
+                "Вставьте Personal Access Token. Для чтения репозиториев достаточно минимальных read-only разрешений. " +
+                    "Не выдавайте Contents: write, Administration или workflow write. Токен не попадёт в историю чата."
+            )
+            .setView(input)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Проверить и сохранить", null)
+            .create()
+        dialog.setOnShowListener {
+            val confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            confirm.setOnClickListener {
+                val token = input.text.toString().trim()
+                if (token.length !in 20..512 || token.any(Char::isWhitespace)) {
+                    input.error = "Ожидается токен длиной 20–512 символов без пробелов."
+                    return@setOnClickListener
+                }
+                input.isEnabled = false
+                confirm.isEnabled = false
+                confirm.text = "Проверка…"
+                executor.execute {
+                    val verification = runCatching {
+                        GitHubApiClient(
+                            transport = UrlConnectionGitHubTransport(),
+                            tokenProvider = { token }
+                        ).verifyToken(token)
+                    }
+                    mainHandler.post {
+                        if (_binding == null || closing || !dialog.isShowing) return@post
+                        if (verification.isSuccess) {
+                            try {
+                                githubTokenStore.save(token)
+                                input.text?.clear()
+                                dialog.dismiss()
+                                addMessage(
+                                    "GitHub подключён как @${verification.getOrThrow()}. Токен зашифрован Android Keystore и хранится только на этом устройстве.",
+                                    false
+                                )
+                            } catch (error: Exception) {
+                                input.isEnabled = true
+                                confirm.isEnabled = true
+                                confirm.text = "Повторить"
+                                input.error = error.message ?: "Не удалось сохранить токен."
+                            }
+                        } else {
+                            input.isEnabled = true
+                            confirm.isEnabled = true
+                            confirm.text = "Проверить и сохранить"
+                            input.error = verification.exceptionOrNull()?.message ?: "GitHub не подтвердил токен."
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun runGitHubRead(label: String, operation: () -> String) {
+        if (closing) return
+        binding.statusText.text = "OSIRIS • GitHub: $label..."
+        executor.execute {
+            val result = try {
+                operation()
+            } catch (error: Exception) {
+                "Ошибка GitHub: ${error.message ?: "неизвестная ошибка"}"
+            } catch (error: LinkageError) {
+                "Ошибка сетевого компонента GitHub: ${error.message ?: "неизвестная ошибка"}"
+            }
+            mainHandler.post {
+                if (_binding != null && !closing) {
+                    binding.statusText.text = "OSIRIS • Готов"
+                    addMessage(result, false)
+                }
+            }
+        }
     }
 
     private fun taskStatusLabel(status: BackgroundTaskStore.Status): String = when (status) {
