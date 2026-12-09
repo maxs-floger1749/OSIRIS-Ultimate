@@ -6,8 +6,7 @@
         <exclude domain="sharedpref" path="osiris_long_term_memory.xml" />
         <!-- Keep the legacy temporary model name excluded. -->
         <exclude domain="file" path="qwen_model.tmp" />
-        <!-- Keep model candidates, backups, and queued private task data local. -->
-        <!-- Keep all active and transactional model files local to this device. -->
+        <!-- Keep active models, transactional files, and queued task data local. -->
         <exclude domain="file" path="osiris_neural.gguf" />
         <exclude domain="file" path="osiris_neural.gguf.tmp" />
         <exclude domain="file" path="osiris_neural.gguf.bak" />
@@ -27,5 +26,14 @@
         <!-- Large local model files must not be copied during device migration. -->
         <exclude domain="file" path="qwen2.5-1.5b-instruct-q4_k_m.gguf" />
         <exclude domain="file" path="qwen_model.tmp" />
+        <exclude domain="file" path="osiris_neural.gguf" />
+        <exclude domain="file" path="osiris_neural.gguf.tmp" />
+        <exclude domain="file" path="osiris_neural.gguf.bak" />
+        <exclude domain="file" path="qwen2.5-1.5b-instruct-q4_k_m.gguf.tmp" />
+        <exclude domain="file" path="qwen2.5-1.5b-instruct-q4_k_m.gguf.bak" />
+        <exclude domain="file" path="background_tasks.json" />
+        <exclude domain="file" path="background_tasks.json.tmp" />
+        <exclude domain="file" path="background_tasks.json.restore" />
+        <exclude domain="file" path="background_tasks.json.bak" />
     </device-transfer>
 </data-extraction-rules>

@@ -55,23 +55,34 @@ class AndroidFirstSmokeTest {
             "file:background_tasks.json.bak"
         )
         val fullBackup = readExcludedPaths(R.xml.backup_rules)
-        val extraction = readExcludedPaths(R.xml.data_extraction_rules)
+        val cloudBackup = readExcludedPaths(R.xml.data_extraction_rules, "cloud-backup")
+        val deviceTransfer = readExcludedPaths(R.xml.data_extraction_rules, "device-transfer")
         expected.forEach { path ->
             assertTrue("Missing full-backup exclusion: $path", path in fullBackup)
-            assertTrue("Missing extraction exclusion: $path", path in extraction)
+            assertTrue("Missing cloud-backup exclusion: $path", path in cloudBackup)
+            assertTrue("Missing device-transfer exclusion: $path", path in deviceTransfer)
         }
     }
 
-    private fun readExcludedPaths(resourceId: Int): Set<String> {
+    private fun readExcludedPaths(resourceId: Int, sectionName: String? = null): Set<String> {
         val parser = context.resources.getXml(resourceId)
         val paths = mutableSetOf<String>()
+        var insideSection = sectionName == null
         try {
             var event = parser.eventType
             while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
-                if (event == org.xmlpull.v1.XmlPullParser.START_TAG && parser.name == "exclude") {
+                if (event == org.xmlpull.v1.XmlPullParser.START_TAG && parser.name == sectionName) {
+                    insideSection = true
+                } else if (insideSection &&
+                    event == org.xmlpull.v1.XmlPullParser.START_TAG &&
+                    parser.name == "exclude"
+                ) {
                     val domain = parser.getAttributeValue(null, "domain")
                     val path = parser.getAttributeValue(null, "path")
                     if (domain != null && path != null) paths.add("$domain:$path")
+                }
+                if (event == org.xmlpull.v1.XmlPullParser.END_TAG && parser.name == sectionName) {
+                    insideSection = false
                 }
                 event = parser.next()
             }
