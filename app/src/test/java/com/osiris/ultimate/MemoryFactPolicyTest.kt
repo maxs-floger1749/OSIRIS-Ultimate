@@ -54,6 +54,14 @@ class MemoryFactPolicyTest {
     }
 
     @Test
+    fun persistedFactsAreRevalidatedBeforeEnteringModelContext() {
+        assertEquals(true, MemoryFactPolicy.isPersistable("Предпочитаю русский язык", 10L, 10L))
+        assertEquals(false, MemoryFactPolicy.isPersistable("password=hunter2", 10L, 11L))
+        assertEquals(false, MemoryFactPolicy.isPersistable("Обычная заметка", -1L, 0L))
+        assertEquals(false, MemoryFactPolicy.isPersistable("Обычная заметка", 20L, 10L))
+    }
+
+    @Test
     fun allowsOrdinaryPersonalPreferences() {
         assertEquals(
             MemoryFactPolicy.Validation.VALID,

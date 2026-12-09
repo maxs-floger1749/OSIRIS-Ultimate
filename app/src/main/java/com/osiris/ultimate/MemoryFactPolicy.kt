@@ -25,4 +25,10 @@ internal object MemoryFactPolicy {
         sensitivePattern.containsMatchIn(fact) -> Validation.SENSITIVE
         else -> Validation.VALID
     }
+
+    /** Revalidate persisted records too; older app versions may have stored secrets. */
+    fun isPersistable(text: String, createdAt: Long, updatedAt: Long): Boolean =
+        validate(text) == Validation.VALID &&
+            createdAt >= 0L &&
+            updatedAt >= createdAt
 }

@@ -33,12 +33,14 @@ class MemoryStore(context: Context) {
             for (index in start until array.length()) {
                 val item = array.optJSONObject(index) ?: continue
                 val text = item.optString("text").trim()
-                if (text.isBlank() || text.length > MemoryFactPolicy.MAX_FACT_LENGTH) continue
+                val createdAt = item.optLong("createdAt", 0L)
+                val updatedAt = item.optLong("updatedAt", createdAt)
+                if (!MemoryFactPolicy.isPersistable(text, createdAt, updatedAt)) continue
                 facts.add(
                     MemoryFact(
                         text = text,
-                        createdAt = item.optLong("createdAt", 0L),
-                        updatedAt = item.optLong("updatedAt", 0L)
+                        createdAt = createdAt,
+                        updatedAt = updatedAt
                     )
                 )
             }
