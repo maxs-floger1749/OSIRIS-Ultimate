@@ -8,6 +8,7 @@ class GitHubCommandResolverTest {
     @Test fun detectsCommonGitHubCredentialFormats() {
         assertEquals(true, GitHubCommandResolver.containsCredential("ghp_" + "a".repeat(36)))
         assertEquals(true, GitHubCommandResolver.containsCredential("github_pat_" + "a_b".repeat(20)))
+        assertEquals(true, GitHubCommandResolver.containsCredential("a".repeat(40)))
         assertEquals(false, GitHubCommandResolver.containsCredential("обычное сообщение"))
     }
 
