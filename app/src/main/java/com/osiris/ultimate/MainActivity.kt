@@ -343,7 +343,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     addMessage("Фоновые задачи (последние 20):\n\n$report", false)
                 }
             }
-            is BackgroundTaskCommand.Pause, is BackgroundTaskCommand.Resume, is BackgroundTaskCommand.Cancel -> {
+            is BackgroundTaskCommand.Pause, is BackgroundTaskCommand.Resume, is BackgroundTaskCommand.Cancel, is BackgroundTaskCommand.Delete -> {
                 val matches = try { store.list().filter { it.id.startsWith(command.idPrefix, ignoreCase = true) } } catch (error: Exception) {
                     addMessage("Не удалось найти задачу: ${error.message}", false)
                     return true
@@ -358,10 +358,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         is BackgroundTaskCommand.Pause -> scheduler.pause(task.id)
                         is BackgroundTaskCommand.Resume -> scheduler.resume(task.id, requiresNetwork = true)
                         is BackgroundTaskCommand.Cancel -> scheduler.cancel(task.id)
+                        is BackgroundTaskCommand.Delete -> {
+                            if (!store.deleteTerminal(task.id)) {
+                                throw IllegalStateException("Удалять можно только завершённые, отменённые или завершившиеся ошибкой задачи.")
+                            }
+                        }
                         else -> Unit
                     }
                     val updated = store.get(task.id)
-                    addMessage("Задача ${task.id.take(8)}: ${updated?.let { taskStatusLabel(it.status) } ?: "состояние неизвестно"}.", false)
+                    addMessage(if (command is BackgroundTaskCommand.Delete) "Задача ${task.id.take(8)} удалена." else "Задача ${task.id.take(8)}: ${updated?.let { taskStatusLabel(it.status) } ?: "состояние неизвестно"}.", false)
                 } catch (error: Exception) {
                     addMessage("Не удалось изменить задачу: ${error.message}", false)
                 }

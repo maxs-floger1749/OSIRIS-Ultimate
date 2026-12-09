@@ -24,6 +24,7 @@ class BackgroundTaskCommandResolverTest {
         assertEquals(BackgroundTaskCommand.Pause(id), BackgroundTaskCommandResolver.resolve("пауза задача $id"))
         assertEquals(BackgroundTaskCommand.Resume(id), BackgroundTaskCommandResolver.resolve("/resume-task $id"))
         assertEquals(BackgroundTaskCommand.Cancel(id), BackgroundTaskCommandResolver.resolve("отмени задачу $id"))
+        assertEquals(BackgroundTaskCommand.Delete(id), BackgroundTaskCommandResolver.resolve("/delete-task $id"))
     }
 
     @Test

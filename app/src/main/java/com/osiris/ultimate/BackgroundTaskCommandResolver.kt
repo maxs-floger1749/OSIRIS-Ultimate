@@ -9,6 +9,7 @@ internal sealed class BackgroundTaskCommand {
     data class Pause(val idPrefix: String) : BackgroundTaskCommand()
     data class Resume(val idPrefix: String) : BackgroundTaskCommand()
     data class Cancel(val idPrefix: String) : BackgroundTaskCommand()
+    data class Delete(val idPrefix: String) : BackgroundTaskCommand()
 }
 
 internal object BackgroundTaskCommandResolver {
@@ -28,7 +29,7 @@ internal object BackgroundTaskCommandResolver {
             return BackgroundTaskCommand.Research(query)
         }
 
-        val control = Regex("^(пауза задача|продолжи задачу|отмени задачу|/pause-task|/resume-task|/cancel-task)\\s+(.+)$")
+        val control = Regex("^(пауза задача|продолжи задачу|отмени задачу|удали задачу|/pause-task|/resume-task|/cancel-task|/delete-task)\\s+(.+)$")
             .matchEntire(text) ?: return null
         val id = control.groupValues[2].trim()
         if (!taskIdPattern.matches(id)) return null
@@ -36,6 +37,7 @@ internal object BackgroundTaskCommandResolver {
             "пауза задача", "/pause-task" -> BackgroundTaskCommand.Pause(id)
             "продолжи задачу", "/resume-task" -> BackgroundTaskCommand.Resume(id)
             "отмени задачу", "/cancel-task" -> BackgroundTaskCommand.Cancel(id)
+            "удали задачу", "/delete-task" -> BackgroundTaskCommand.Delete(id)
             else -> null
         }
     }

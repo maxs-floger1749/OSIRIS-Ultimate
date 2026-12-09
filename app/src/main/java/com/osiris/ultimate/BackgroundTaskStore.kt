@@ -21,6 +21,7 @@ internal class BackgroundTaskStore(private val directory: File) {
     private val temp = File(directory, "background_tasks.json.tmp")
     private val restoreTemp = File(directory, "background_tasks.json.restore")
     private val backup = File(directory, "background_tasks.json.bak")
+    private val maxTasks = 100
 
     init {
         if (!directory.exists() && !directory.mkdirs()) throw IOException("Unable to create task storage directory.")
@@ -35,7 +36,7 @@ internal class BackgroundTaskStore(private val directory: File) {
         require(g.isNotEmpty() && g.length <= 8_000) { "Task goal must contain 1–8000 characters." }
         require(scope.isNotEmpty() && scope.length <= 2_000) { "An explicit permission scope is required." }
         val existing = readAll()
-        require(existing.size < MAX_TASKS) { "Task limit reached. Delete old tasks before creating another." }
+        require(existing.size < maxTasks) { "Task limit reached. Delete old tasks before creating another." }
         val now = System.currentTimeMillis()
         val task = Task(java.util.UUID.randomUUID().toString(), t, g, scope, Status.QUEUED, 0, "", "", 0, now, now)
         write(existing + task)
@@ -44,6 +45,19 @@ internal class BackgroundTaskStore(private val directory: File) {
 
     @Synchronized fun get(id: String): Task? = readAll().firstOrNull { it.id == id }
     @Synchronized fun list(): List<Task> = readAll().sortedByDescending { it.createdAtMillis }
+
+
+    /** Delete only terminal tasks so running work cannot lose its durable state. */
+    @Synchronized
+    fun deleteTerminal(id: String): Boolean {
+        val tasks = readAll().toMutableList()
+        val index = tasks.indexOfFirst { it.id == id }
+        if (index < 0) return false
+        if (tasks[index].status !in setOf(Status.CANCELLED, Status.COMPLETED, Status.FAILED)) return false
+        tasks.removeAt(index)
+        write(tasks)
+        return true
+    }
 
     @Synchronized
     fun transition(id: String, status: Status): Task {

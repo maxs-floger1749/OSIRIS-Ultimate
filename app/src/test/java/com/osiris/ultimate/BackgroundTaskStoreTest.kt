@@ -124,6 +124,22 @@ class BackgroundTaskStoreTest {
         assertEquals(1, store.get(retry.id)?.retryCount)
     }
 
+
+    @Test
+    fun terminalTasksCanBeDeletedButActiveTasksCannot() = withDirectory { dir ->
+        val store = BackgroundTaskStore(dir)
+        val active = store.create("Active", "Keep this task", "Local only")
+        val completed = store.create("Completed", "Remove this task", "Local only")
+        store.transition(active.id, BackgroundTaskStore.Status.RUNNING)
+        store.transition(completed.id, BackgroundTaskStore.Status.RUNNING)
+        store.transition(completed.id, BackgroundTaskStore.Status.COMPLETED)
+
+        assertTrue(!store.deleteTerminal(active.id))
+        assertTrue(store.deleteTerminal(completed.id))
+        assertNull(store.get(completed.id))
+        assertEquals(BackgroundTaskStore.Status.RUNNING, store.get(active.id)?.status)
+    }
+
     private inline fun withDirectory(block: (File) -> Unit) {
         val dir = Files.createTempDirectory("osiris-task-store").toFile()
         try { block(dir) } finally { dir.deleteRecursively() }
