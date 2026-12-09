@@ -1,0 +1,40 @@
+package com.osiris.ultimate
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WikipediaResearchProcessorTest {
+    private val processor = WikipediaResearchProcessor()
+
+    @Test
+    fun parsesSearchResultsInRelevanceOrderAndSkipsEmptyExtracts() {
+        val payload = """{
+          "query":{"pages":{
+            "2":{"pageid":2,"index":2,"title":"Вторая статья","extract":"Описание второй","fullurl":"https://ru.wikipedia.org/wiki/Вторая"},
+            "1":{"pageid":1,"index":1,"title":"Первая статья","extract":"Описание первой","fullurl":"https://ru.wikipedia.org/wiki/Первая"},
+            "3":{"pageid":3,"index":3,"title":"Пустая статья","extract":""}
+          }}
+        }"""
+        val articles = processor.parseArticles(payload)
+        assertEquals(2, articles.size)
+        assertEquals("Первая статья", articles[0].title)
+        assertEquals("Вторая статья", articles[1].title)
+        assertTrue(articles.all { it.url.startsWith("https://ru.wikipedia.org/") })
+    }
+
+    @Test
+    fun emptySearchResponseProducesNoArticles() {
+        assertTrue(processor.parseArticles("""{"query":{"pages":{}}}""").isEmpty())
+        assertTrue(processor.parseArticles("""{"batchcomplete":true}""").isEmpty())
+    }
+
+    @Test
+    fun rejectsNonWikipediaResultUrlsAndBuildsSafeFallback() {
+        val articles = processor.parseArticles(
+            """{"query":{"pages":{"1":{"index":1,"title":"Тест","extract":"Текст","fullurl":"https://example.com/evil"}}}}"""
+        )
+        assertEquals(1, articles.size)
+        assertEquals("https://ru.wikipedia.org/wiki/Тест", articles.single().url)
+    }
+}

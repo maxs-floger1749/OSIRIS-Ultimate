@@ -1,8 +1,15 @@
 package com.osiris.ultimate
 
 import android.app.Application
+import android.util.Log
 
 class OsirisApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        runCatching { configureTaskProcessor(WikipediaResearchProcessor()) }
+            .onFailure { Log.e("OSIRIS", "Background research recovery failed.", it) }
+    }
+
     internal val taskStore: BackgroundTaskStore by lazy {
         BackgroundTaskStore(filesDir)
     }
@@ -17,7 +24,7 @@ class OsirisApplication : Application() {
         taskProcessor = processor
         val scheduler = BackgroundTaskScheduler(this)
         taskStore.recoverInterruptedTasks().forEach { task ->
-            scheduler.enqueue(task.id)
+            scheduler.enqueue(task.id, requiresNetwork = true)
         }
     }
 }

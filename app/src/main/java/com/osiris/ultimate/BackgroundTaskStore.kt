@@ -36,7 +36,7 @@ internal class BackgroundTaskStore(private val directory: File) {
         require(scope.isNotEmpty() && scope.length <= 2_000) { "An explicit permission scope is required." }
         val now = System.currentTimeMillis()
         val task = Task(java.util.UUID.randomUUID().toString(), t, g, scope, Status.QUEUED, 0, "", "", 0, now, now)
-        write(readAll() + task)
+        write(existing + task)
         return task
     }
 
@@ -151,7 +151,7 @@ internal class BackgroundTaskStore(private val directory: File) {
                     Status.valueOf(o.getString("status")), o.getInt("progress"), o.optString("currentStep", ""),
                     o.optString("output", ""), o.optInt("retryCount", 0), o.getLong("createdAtMillis"), o.getLong("updatedAtMillis"))
             }
-            require(tasks.map { it.id }.distinct().size == tasks.size) { "Duplicate task identifiers." }
+            require(tasks.size <= MAX_TASKS) { "Task store exceeds its maximum record count." }\n            require(tasks.map { it.id }.distinct().size == tasks.size) { "Duplicate task identifiers." }
             tasks.forEach { task ->
                 require(task.id.isNotBlank() && task.id.length <= 128) { "Invalid task identifier." }
                 require(task.title.isNotBlank() && task.title.length <= 160) { "Invalid task title." }
