@@ -24,6 +24,16 @@ class WikipediaResearchProcessorTest {
     }
 
     @Test
+    fun searchUrlKeepsUserQueryAsAnEncodedParameterOnFixedHttpsHost() {
+        val uri = android.net.Uri.parse(processor.buildSearchUrl("коты & dogs"))
+        assertEquals("https", uri.scheme)
+        assertEquals("ru.wikipedia.org", uri.host)
+        assertEquals("/w/api.php", uri.path)
+        assertEquals("коты & dogs", uri.getQueryParameter("gsrsearch"))
+        assertEquals("5", uri.getQueryParameter("gsrlimit"))
+    }
+
+    @Test
     fun emptySearchResponseProducesNoArticles() {
         assertTrue(processor.parseArticles("""{"query":{"pages":{}}}""").isEmpty())
         assertTrue(processor.parseArticles("""{"batchcomplete":true}""").isEmpty())
