@@ -32,6 +32,7 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
         val url = buildSearchUrl(query)
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
+            instanceFollowRedirects = false
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
             useCaches = false
