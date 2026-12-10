@@ -4,9 +4,22 @@ import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.CharacterCodingException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+
+internal fun decodeUtf8Strict(bytes: ByteArray): String = try {
+    Charsets.UTF_8.newDecoder()
+        .onMalformedInput(CodingErrorAction.REPORT)
+        .onUnmappableCharacter(CodingErrorAction.REPORT)
+        .decode(ByteBuffer.wrap(bytes))
+        .toString()
+} catch (_: CharacterCodingException) {
+    throw GitHubApiException("Файл содержит некорректный UTF-8 и не может быть безопасно прочитан.")
+}
 
 internal data class GitHubRepository(val fullName: String, val private: Boolean, val defaultBranch: String)
 internal data class GitHubFileEntry(val path: String, val type: String, val size: Int)
@@ -16,10 +29,13 @@ internal fun interface GitHubHttpTransport {
     fun get(url: String, token: String?): String
 }
 
-internal class UrlConnectionGitHubTransport : GitHubHttpTransport {
+internal class UrlConnectionGitHubTransport(
+    private val connectionFactory: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
+) : GitHubHttpTransport {
     override fun get(url: String, token: String?): String {
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+        val connection = connectionFactory(URL(url)).apply {
             requestMethod = "GET"
+            instanceFollowRedirects = false
             connectTimeout = 12_000
             readTimeout = 15_000
             setRequestProperty("Accept", "application/vnd.github+json")
@@ -29,6 +45,9 @@ internal class UrlConnectionGitHubTransport : GitHubHttpTransport {
         }
         try {
             val code = connection.responseCode
+            if (code in 300..399) {
+                throw GitHubApiException("GitHub вернул перенаправление; запрос отклонён для защиты токена.")
+            }
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.use { input ->
                 val output = ByteArrayOutputStream()
@@ -126,7 +145,8 @@ internal class GitHubApiClient(
             throw GitHubApiException("Не удалось декодировать содержимое файла.")
         }
         if (bytes.size > MAX_FILE_BYTES) throw GitHubApiException("Файл превышает лимит 256 КиБ.")
-        return GitHubFileContent(item.optString("path", path), String(bytes, Charsets.UTF_8), bytes.size)
+        val content = decodeUtf8Strict(bytes)
+        return GitHubFileContent(item.optString("path", path), content, bytes.size)
     }
 
     private fun validateRepo(owner: String, repo: String) {

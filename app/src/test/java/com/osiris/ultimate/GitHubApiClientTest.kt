@@ -1,6 +1,9 @@
 package com.osiris.ultimate
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import java.net.HttpURLConnection
+import java.net.URL
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -128,4 +131,37 @@ class GitHubApiClientTest {
             assertEquals(false, called)
         }
     }
+    @Test fun refusesHttpRedirectsWithoutFollowingThem() {
+        lateinit var connection: RedirectConnection
+        val transport = UrlConnectionGitHubTransport { url ->
+            RedirectConnection(url).also { connection = it }
+        }
+        try {
+            transport.get("https://example.test/user", "synthetic-token")
+            throw AssertionError("Expected redirect to be rejected")
+        } catch (error: GitHubApiException) {
+            assertTrue(error.message.orEmpty().contains("перенаправление"))
+        }
+        assertFalse(connection.instanceFollowRedirects)
+        assertEquals("Bearer synthetic-token", connection.getRequestProperty("Authorization"))
+        assertTrue(connection.disconnected)
+    }
+
+    @Test fun rejectsFileContentWithMalformedUtf8() {
+        try {
+            decodeUtf8Strict(byteArrayOf(0xC3.toByte(), 0x28))
+            throw AssertionError("Expected malformed UTF-8 to be rejected")
+        } catch (error: GitHubApiException) {
+            assertTrue(error.message.orEmpty().contains("UTF-8"))
+        }
+    }
+
+    private class RedirectConnection(url: URL) : HttpURLConnection(url) {
+        var disconnected = false
+        override fun connect() = Unit
+        override fun disconnect() { disconnected = true }
+        override fun usingProxy(): Boolean = false
+        override fun getResponseCode(): Int = HTTP_MOVED_TEMP
+    }
+
 }
