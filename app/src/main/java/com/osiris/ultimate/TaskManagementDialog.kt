@@ -31,8 +31,12 @@ internal class TaskManagementDialog(private val context: Context) {
         }.toTypedArray()
         val builder = AlertDialog.Builder(context)
             .setTitle("Фоновые задачи (${tasks.size})")
-            .setItems(labels) { _, index -> tasks.getOrNull(index)?.let(::showDetails) }
-            .setNegativeButton("Закрыть", null)
+        if (tasks.isEmpty()) {
+            builder.setMessage("Список пуст. Запустите исследование командой «исследуй: тема».")
+        } else {
+            builder.setItems(labels) { _, index -> tasks.getOrNull(index)?.let(::showDetails) }
+        }
+        builder.setNegativeButton("Закрыть", null)
             .setNeutralButton("Обновить", null)
         val dialog = builder.create()
         dialog.setOnShowListener {
@@ -100,9 +104,16 @@ internal class TaskManagementDialog(private val context: Context) {
             }
         } else if (canDelete) {
             builder.setNeutralButton("Удалить") { _, _ ->
-                runAction(current.id) {
-                    check(store.deleteTerminal(current.id)) { "Удалять можно только терминальные задачи." }
-                }
+                AlertDialog.Builder(context)
+                    .setTitle("Удалить задачу?")
+                    .setMessage("Будет удалена сохранённая карточка задачи и её результат.")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Удалить") { _, _ ->
+                        runAction(current.id) {
+                            check(store.deleteTerminal(current.id)) { "Удалять можно только терминальные задачи." }
+                        }
+                    }
+                    .show()
             }
         }
         builder.show()
