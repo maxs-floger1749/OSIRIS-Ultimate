@@ -34,7 +34,7 @@ internal object BackgroundTaskCommandResolver {
             return BackgroundTaskCommand.Research(query)
         }
 
-        val control = Regex("^(пауза задача|продолжи задачу|отмени задачу|удали задачу|/pause-task|/resume-task|/cancel-task|/delete-task)\\s+(.+)$")
+        val control = Regex("^(пауза задача|продолжи задачу|отмени задачу|удали задачу|/pause-task|/resume-task|/cancel-task|/delete-task)\\s+(.+)$", RegexOption.IGNORE_CASE)
             .matchEntire(text) ?: return null
         val id = control.groupValues[2].trim()
         if (!taskIdPattern.matches(id)) return null

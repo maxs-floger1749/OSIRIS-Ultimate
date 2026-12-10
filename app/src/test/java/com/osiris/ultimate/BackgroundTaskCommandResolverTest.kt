@@ -28,6 +28,15 @@ class BackgroundTaskCommandResolverTest {
     }
 
     @Test
+    fun taskControlCommandsAreCaseInsensitive() {
+        val id = "a1b2c3d4"
+        assertEquals(BackgroundTaskCommand.Pause(id), BackgroundTaskCommandResolver.resolve("/PAUSE-TASK $id"))
+        assertEquals(BackgroundTaskCommand.Resume(id), BackgroundTaskCommandResolver.resolve("/RESUME-TASK $id"))
+        assertEquals(BackgroundTaskCommand.Cancel(id), BackgroundTaskCommandResolver.resolve("/CANCEL-TASK $id"))
+        assertEquals(BackgroundTaskCommand.Delete(id), BackgroundTaskCommandResolver.resolve("/DELETE-TASK $id"))
+    }
+
+    @Test
     fun rejectsAmbiguousOrUnsafeCommands() {
         assertNull(BackgroundTaskCommandResolver.resolve("исследуй"))
         assertNull(BackgroundTaskCommandResolver.resolve("исследуй: "))
