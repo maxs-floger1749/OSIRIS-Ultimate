@@ -29,18 +29,27 @@ internal class BackgroundTaskScheduler(context: Context) {
     }
 
     fun pause(taskId: String) {
-        val status = store.get(taskId)?.status ?: return
-        if (status == BackgroundTaskStore.Status.QUEUED || status == BackgroundTaskStore.Status.RUNNING) {
-            store.transition(taskId, BackgroundTaskStore.Status.PAUSED)
+        // Transition atomically: a worker may complete between a separate get()
+        // and transition(), in which case a stale pause must not crash the caller.
+        if (store.transitionIfStatus(
+                taskId,
+                setOf(BackgroundTaskStore.Status.QUEUED, BackgroundTaskStore.Status.RUNNING),
+                BackgroundTaskStore.Status.PAUSED
+            ) != null
+        ) {
             workManager.cancelUniqueWork(uniqueName(taskId))
         }
     }
 
     fun resume(taskId: String, requiresNetwork: Boolean = false) {
-        val task = store.get(taskId) ?: return
-        if (task.status == BackgroundTaskStore.Status.PAUSED ||
-            task.status == BackgroundTaskStore.Status.FAILED) {
-            store.transition(taskId, BackgroundTaskStore.Status.QUEUED)
+        // Do not enqueue if another actor changed the state after the caller's
+        // observation. The store is authoritative for all lifecycle transitions.
+        if (store.transitionIfStatus(
+                taskId,
+                setOf(BackgroundTaskStore.Status.PAUSED, BackgroundTaskStore.Status.FAILED),
+                BackgroundTaskStore.Status.QUEUED
+            ) != null
+        ) {
             // Resume must replace an old WorkRequest that may still be cancelling.
             // KEEP could ignore this request and strand the durable task in QUEUED.
             enqueue(taskId, requiresNetwork, replaceExisting = true)
@@ -48,12 +57,17 @@ internal class BackgroundTaskScheduler(context: Context) {
     }
 
     fun cancel(taskId: String) {
-        val status = store.get(taskId)?.status ?: return
-        if (status == BackgroundTaskStore.Status.QUEUED ||
-            status == BackgroundTaskStore.Status.RUNNING ||
-            status == BackgroundTaskStore.Status.PAUSED ||
-            status == BackgroundTaskStore.Status.FAILED) {
-            store.transition(taskId, BackgroundTaskStore.Status.CANCELLED)
+        if (store.transitionIfStatus(
+                taskId,
+                setOf(
+                    BackgroundTaskStore.Status.QUEUED,
+                    BackgroundTaskStore.Status.RUNNING,
+                    BackgroundTaskStore.Status.PAUSED,
+                    BackgroundTaskStore.Status.FAILED
+                ),
+                BackgroundTaskStore.Status.CANCELLED
+            ) != null
+        ) {
             workManager.cancelUniqueWork(uniqueName(taskId))
         }
     }

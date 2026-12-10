@@ -42,6 +42,62 @@ class BackgroundTaskStoreTest {
     }
 
     @Test
+    fun conditionalTransitionsDoNotOverwriteAConcurrentTerminalState() = withDirectory { dir ->
+        val store = BackgroundTaskStore(dir)
+        val task = store.create("Concurrent completion", "Finish before pause", "Local only")
+        store.transition(task.id, BackgroundTaskStore.Status.RUNNING)
+        store.completeIfRunning(task.id)
+
+        assertNull(
+            store.transitionIfStatus(
+                task.id,
+                setOf(BackgroundTaskStore.Status.QUEUED, BackgroundTaskStore.Status.RUNNING),
+                BackgroundTaskStore.Status.PAUSED
+            )
+        )
+        assertNull(
+            store.transitionIfStatus(
+                task.id,
+                setOf(BackgroundTaskStore.Status.QUEUED, BackgroundTaskStore.Status.RUNNING,
+                    BackgroundTaskStore.Status.PAUSED, BackgroundTaskStore.Status.FAILED),
+                BackgroundTaskStore.Status.CANCELLED
+            )
+        )
+        assertEquals(BackgroundTaskStore.Status.COMPLETED, store.get(task.id)?.status)
+    }
+
+    @Test
+    fun conditionalTransitionsApplyOnlyToExpectedStates() = withDirectory { dir ->
+        val store = BackgroundTaskStore(dir)
+        val task = store.create("Resume", "Resume only when paused", "Local only")
+        assertNull(
+            store.transitionIfStatus(
+                task.id,
+                setOf(BackgroundTaskStore.Status.FAILED),
+                BackgroundTaskStore.Status.QUEUED
+            )
+        )
+        assertEquals(BackgroundTaskStore.Status.QUEUED, store.get(task.id)?.status)
+        store.transitionIfStatus(
+            task.id,
+            setOf(BackgroundTaskStore.Status.QUEUED),
+            BackgroundTaskStore.Status.RUNNING
+        )
+        store.transitionIfStatus(
+            task.id,
+            setOf(BackgroundTaskStore.Status.RUNNING),
+            BackgroundTaskStore.Status.PAUSED
+        )
+        val resumed = store.transitionIfStatus(
+            task.id,
+            setOf(BackgroundTaskStore.Status.PAUSED),
+            BackgroundTaskStore.Status.QUEUED
+        )
+        assertEquals(BackgroundTaskStore.Status.QUEUED, resumed?.status)
+        assertEquals(0, resumed?.retryCount)
+    }
+
+    @Test
     fun completedTasksCannotBeRestarted() = withDirectory { dir ->
         val store = BackgroundTaskStore(dir)
         val task = store.create("One shot", "Finish once", "No external side effects")

@@ -77,6 +77,30 @@ internal class BackgroundTaskStore(private val directory: File) {
         return updated
     }
 
+    /**
+     * Apply a lifecycle transition only while the current state is one of the
+     * expected states. This makes command handling race-safe against worker
+     * completion, cancellation, and recovery.
+     */
+    @Synchronized
+    fun transitionIfStatus(id: String, expected: Set<Status>, status: Status): Task? {
+        val tasks = readAll().toMutableList()
+        val index = tasks.indexOfFirst { it.id == id }
+        if (index < 0) return null
+        val old = tasks[index]
+        if (old.status !in expected) return null
+        require(allowed(old.status, status)) { "Invalid task transition: " + old.status + " -> " + status }
+        val updated = old.copy(
+            status = status,
+            progress = if (status == Status.COMPLETED) 100 else old.progress,
+            retryCount = if (old.status == Status.FAILED && status == Status.QUEUED) old.retryCount + 1 else old.retryCount,
+            updatedAtMillis = System.currentTimeMillis()
+        )
+        tasks[index] = updated
+        write(tasks)
+        return updated
+    }
+
     @Synchronized
     fun updateProgress(id: String, progress: Int, step: String, output: String? = null): Task {
         require(progress in 0..100 && step.length <= 500 && (output == null || output.length <= 20_000))
