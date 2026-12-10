@@ -21,9 +21,10 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
             "Research query is empty or too long."
         }
 
-        report(5, "Подключаюсь к Wikipedia", null)
+        report(5, "Ищу справочные материалы в Wikipedia", null)
+        report(45, "Ищу библиографические записи в Crossref", null)
         val result = withContext(Dispatchers.IO) { fetchArticles(query) }
-        report(85, "Формирую результат исследования", result)
+        report(85, "Формирую результат и список источников", result)
         report(100, "Исследование завершено", result)
     }
 
@@ -64,23 +65,46 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
                 output.toString(Charsets.UTF_8.name())
             }
             val articles = parseArticles(payload)
-            if (articles.isEmpty()) {
-                return "Wikipedia не вернула подходящих статей по запросу «$query»."
-            }
+            val crossref = runCatching { CrossrefResearchClient().search(query) }
+            val works = crossref.getOrNull()?.works.orEmpty()
             return buildString {
-                append("Поиск по русской Wikipedia: ")
+                append("Результаты исследования: ")
                 append(query)
-                append("\nМатериал получен автоматически; это справочная подборка, а не независимая проверка фактов.\n")
+                append("\nИсточники: русская Wikipedia и библиографический каталог Crossref. ")
+                append("Записи Crossref подтверждают наличие публикации, но не истинность её выводов. ")
+                append("Материал автоматически подобран и требует критической проверки.\n")
+                if (articles.isEmpty()) append("\nWikipedia: подходящих статей не найдено.\n")
                 articles.forEachIndexed { index, article ->
-                    append("\n")
+                    append("\nWikipedia ")
                     append(index + 1)
                     append(". ")
                     append(article.title)
                     append("\n")
-                    append(article.extract.take(MAX_EXTRACT_CHARS))
+                    append(article.extract.take(MAX_DISPLAY_EXTRACT_CHARS))
                     append("\nИсточник: ")
                     append(article.url)
                     append("\n")
+                }
+                if (crossref.isFailure) {
+                    append("\nCrossref: каталог временно недоступен; справочная часть приведена отдельно.\n")
+                } else if (works.isEmpty()) {
+                    append("\nCrossref: подходящих библиографических записей не найдено.\n")
+                } else {
+                    append("\nНаучные публикации (Crossref):\n")
+                    works.forEachIndexed { index, work ->
+                        append("\n")
+                        append(index + 1)
+                        append(". ")
+                        append(work.title)
+                        work.year?.let { append(" ($it)") }
+                        append("\n")
+                        if (work.authors.isNotEmpty()) append("Авторы: ${work.authors.joinToString(", ")}\n")
+                        work.publisher?.let { append("Издатель: $it\n") }
+                        if (work.abstractText.isNotBlank()) append(work.abstractText).append("\n")
+                        append("DOI: ")
+                        append(work.url)
+                        append("\n")
+                    }
                 }
             }.take(MAX_OUTPUT_CHARS)
         } catch (error: JSONException) {
@@ -132,6 +156,7 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
         private const val READ_TIMEOUT_MS = 15_000
         private const val MAX_RESPONSE_BYTES = 1_000_000
         private const val MAX_EXTRACT_CHARS = 3_000
+        private const val MAX_DISPLAY_EXTRACT_CHARS = 2_000
         private const val MAX_OUTPUT_CHARS = 18_000
         private const val MAX_ARTICLES = 5
         private const val USER_AGENT = "OSIRIS-Ultimate/1.0 (Android; read-only Wikipedia research)"
