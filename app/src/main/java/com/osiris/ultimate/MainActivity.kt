@@ -182,6 +182,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             openModelPicker()
         }
 
+        binding.tasksButton.setOnClickListener {
+            TaskManagementDialog(this).show()
+        }
+
         binding.sendButton.setOnClickListener {
             val message = binding.messageInput.text.toString().trim()
             submitMessage(message)

@@ -36,6 +36,25 @@
         app:layout_constraintStart_toStartOf="parent"
         android:layout_marginStart="18dp"/>
 
+    <TextView
+        android:id="@+id/tasksButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:layout_marginEnd="18dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
+        android:text="ФОНОВЫЕ ЗАДАЧИ"
+        android:textColor="#9FC5FF"
+        android:textSize="12sp"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        app:layout_constraintTop_toBottomOf="@id/appbar"
+        app:layout_constraintEnd_toEndOf="parent"/>
+
     <ScrollView
         android:id="@+id/chatScroll"
         android:layout_width="0dp"
