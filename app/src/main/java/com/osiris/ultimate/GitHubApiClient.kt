@@ -18,7 +18,7 @@ internal fun decodeUtf8Strict(bytes: ByteArray): String = try {
         .decode(ByteBuffer.wrap(bytes))
         .toString()
 } catch (_: CharacterCodingException) {
-    throw GitHubApiException("Файл содержит некорректный UTF-8 и не может быть безопасно прочитан.")
+    throw GitHubApiException("Данные содержат некорректный UTF-8 и не могут быть безопасно прочитаны.")
 }
 
 internal data class GitHubRepository(val fullName: String, val private: Boolean, val defaultBranch: String)
@@ -60,7 +60,7 @@ internal class UrlConnectionGitHubTransport(
                     if (total > MAX_RESPONSE_BYTES) throw GitHubApiException("Ответ GitHub превышает лимит 2 МиБ.")
                     output.write(buffer, 0, count)
                 }
-                output.toString(Charsets.UTF_8.name())
+                decodeUtf8Strict(output.toByteArray())
             }.orEmpty()
             if (code !in 200..299) {
                 val message = runCatching { JSONObject(body).optString("message") }.getOrNull().orEmpty()

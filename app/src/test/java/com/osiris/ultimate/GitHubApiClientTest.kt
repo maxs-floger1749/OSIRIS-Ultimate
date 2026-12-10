@@ -132,6 +132,7 @@ class GitHubApiClientTest {
             assertEquals(false, called)
         }
     }
+
     @Test fun refusesHttpRedirectsWithoutFollowingThem() {
         lateinit var connection: RedirectConnection
         val transport = UrlConnectionGitHubTransport { url ->
@@ -155,6 +156,20 @@ class GitHubApiClientTest {
         } catch (error: GitHubApiException) {
             assertTrue(error.message.orEmpty().contains("UTF-8"))
         }
+    }
+
+    @Test fun rejectsMalformedUtf8InApiResponseAndDisconnects() {
+        lateinit var connection: PayloadConnection
+        val transport = UrlConnectionGitHubTransport { url ->
+            PayloadConnection(url, byteArrayOf(0xC3.toByte(), 0x28)).also { connection = it }
+        }
+        try {
+            transport.get("https://example.test/user", null)
+            throw AssertionError("Expected malformed API response to be rejected")
+        } catch (error: GitHubApiException) {
+            assertTrue(error.message.orEmpty().contains("UTF-8"))
+        }
+        assertTrue(connection.disconnected)
     }
 
     private class RedirectConnection(url: URL) : HttpURLConnection(url) {
