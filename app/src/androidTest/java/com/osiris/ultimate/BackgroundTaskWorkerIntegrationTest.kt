@@ -47,7 +47,7 @@ class BackgroundTaskWorkerIntegrationTest {
         })
 
         val task = app.taskStore.create("Worker integration", "Run fake processor", "Test-only local execution")
-        val worker = TestListenableWorkerBuilder<BackgroundTaskWorker>(context)
+        val worker = TestListenableWorkerBuilder<BackgroundTaskWorker>(app)
             .setInputData(workDataOf(BackgroundTaskWorker.KEY_TASK_ID to task.id))
             .build()
 
@@ -76,7 +76,7 @@ class BackgroundTaskWorkerIntegrationTest {
 
         val task = app.taskStore.create("Paused worker", "Must remain paused", "Test-only local execution")
         app.taskStore.transition(task.id, BackgroundTaskStore.Status.PAUSED)
-        val worker = TestListenableWorkerBuilder<BackgroundTaskWorker>(context)
+        val worker = TestListenableWorkerBuilder<BackgroundTaskWorker>(app)
             .setInputData(workDataOf(BackgroundTaskWorker.KEY_TASK_ID to task.id))
             .build()
 
@@ -99,7 +99,7 @@ class BackgroundTaskWorkerIntegrationTest {
         })
 
         val task = app.taskStore.create("Retry worker", "Retry after transient failure", "Test-only local execution")
-        val worker = TestListenableWorkerBuilder<BackgroundTaskWorker>(context)
+        val worker = TestListenableWorkerBuilder<BackgroundTaskWorker>(app)
             .setInputData(workDataOf(BackgroundTaskWorker.KEY_TASK_ID to task.id))
             .build()
 
