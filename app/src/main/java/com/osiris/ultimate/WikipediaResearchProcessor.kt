@@ -1,6 +1,5 @@
 package com.osiris.ultimate
 
-import android.net.Uri
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -91,26 +90,22 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
         }
     }
 
-    internal fun buildSearchUrl(query: String): String =
-        Uri.Builder()
-            .scheme("https")
-            .authority("ru.wikipedia.org")
-            .appendPath("w")
-            .appendPath("api.php")
-            .appendQueryParameter("action", "query")
-            .appendQueryParameter("generator", "search")
-            .appendQueryParameter("gsrsearch", query)
-            .appendQueryParameter("gsrlimit", "5")
-            .appendQueryParameter("prop", "extracts")
-            .appendQueryParameter("exintro", "1")
-            .appendQueryParameter("explaintext", "1")
-            .appendQueryParameter("exchars", MAX_EXTRACT_CHARS.toString())
-            .appendQueryParameter("inprop", "url")
-            .appendQueryParameter("format", "json")
-            .appendQueryParameter("utf8", "1")
-            .appendQueryParameter("redirects", "1")
-            .build()
-            .toString()
+    internal fun buildSearchUrl(query: String): String {
+        val encodedQuery = URLEncoder.encode(query, Charsets.UTF_8.name())
+        return "https://ru.wikipedia.org/w/api.php" +
+            "?action=query" +
+            "&generator=search" +
+            "&gsrsearch=$encodedQuery" +
+            "&gsrlimit=5" +
+            "&prop=extracts" +
+            "&exintro=1" +
+            "&explaintext=1" +
+            "&exchars=$MAX_EXTRACT_CHARS" +
+            "&inprop=url" +
+            "&format=json" +
+            "&utf8=1" +
+            "&redirects=1"
+    }
 
     internal fun parseArticles(payload: String): List<WikipediaArticle> {
         val root = JSONObject(payload)
