@@ -27,7 +27,7 @@ jobs:
   verify:
     name: Verify Android source and runtime
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - name: Checkout source
@@ -122,17 +122,16 @@ jobs:
           ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: 35
-          target: google_apis
+          target: aosp_atd
           arch: x86_64
           profile: pixel_2
-          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          # Let the action avoid extra ADB settings writes; these intermittently fail
+          # with Broken pipe on slow TCG emulators immediately after boot.
+          disable-animations: false
           script: |
             set -euo pipefail
-            # Ensure the AVD is awake and its keyguard is dismissed before Espresso launches activities.
             adb wait-for-device
-            adb shell input keyevent KEYCODE_WAKEUP || true
             adb shell wm dismiss-keyguard || true
-            adb shell input keyevent 82 || true
-            adb shell settings put global stay_on_while_plugged_in 7 || true
             bash ./gradlew --no-daemon --stacktrace -Posiris.ciNoNative=true :app:connectedDebugAndroidTest
-
