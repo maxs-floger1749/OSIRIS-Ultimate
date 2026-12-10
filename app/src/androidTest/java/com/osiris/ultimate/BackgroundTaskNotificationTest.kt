@@ -32,6 +32,7 @@ class BackgroundTaskNotificationTest {
 
         val manager = context.getSystemService(NotificationManager::class.java)
         val id = "notification-test-${System.nanoTime()}"
+        val notificationId = id.hashCode()
         val now = System.currentTimeMillis()
         fun task(status: BackgroundTaskStore.Status) = BackgroundTaskStore.Task(
             id = id,
@@ -49,12 +50,16 @@ class BackgroundTaskNotificationTest {
 
         try {
             TaskNotificationPublisher.publish(context, task(BackgroundTaskStore.Status.QUEUED))
-            assertTrue(manager.activeNotifications.none { it.id == id.hashCode() })
+            assertTrue(manager.activeNotifications.none { it.id == notificationId })
 
             TaskNotificationPublisher.publish(context, task(BackgroundTaskStore.Status.COMPLETED))
-            assertTrue(manager.activeNotifications.any { it.id == id.hashCode() })
+            assertTrue(manager.activeNotifications.any { it.id == notificationId })
+            manager.cancel(notificationId)
+
+            TaskNotificationPublisher.publish(context, task(BackgroundTaskStore.Status.FAILED))
+            assertTrue(manager.activeNotifications.any { it.id == notificationId })
         } finally {
-            manager.cancel(id.hashCode())
+            manager.cancel(notificationId)
         }
     }
 }
