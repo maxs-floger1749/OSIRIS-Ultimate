@@ -1,6 +1,10 @@
 package com.osiris.ultimate
 
 import android.content.Context
+import android.app.PendingIntent
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.WorkerParameters
@@ -22,8 +26,31 @@ internal fun recordTaskFailure(fail: () -> BackgroundTaskStore.Task?): TaskFailu
         TaskFailureWriteResult.RETRY
     }
 
-class BackgroundTaskWorker(
-    appContext: Context,
+internal object TaskNotificationPublisher {
+    const val CHANNEL_ID = "osiris_background_tasks"
+
+    fun publish(context: Context, task: BackgroundTaskStore.Task) {
+        val completed = task.status == BackgroundTaskStore.Status.COMPLETED
+        if (!completed && task.status != BackgroundTaskStore.Status.FAILED) return
+        val pendingIntent = PendingIntent.getActivity(context, task.id.hashCode(), Intent(context, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
+            .setContentTitle(if (completed) "OSIRIS: задача завершена" else "OSIRIS: ошибка задачи")
+            .setContentText(task.title.take(120))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(task.output.takeIf { it.isNotBlank() }?.take(500) ?: task.currentStep))
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(task.id.hashCode(), notification)
+        } catch (_: SecurityException) {
+            // A denied Android 13+ notification permission must not affect task execution.
+        }
+    }
+}
+
+class BackgroundTaskWorker(    appContext: Context,
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
     private val store by lazy { (applicationContext as OsirisApplication).taskStore }
@@ -74,7 +101,10 @@ class BackgroundTaskWorker(
                     "No BackgroundTaskProcessor is configured in this app build."
                 )
             }) {
-                TaskFailureWriteResult.RECORDED -> Result.failure()
+                TaskFailureWriteResult.RECORDED -> {
+                    store.get(taskId)?.let { TaskNotificationPublisher.publish(applicationContext, it) }
+                    Result.failure()
+                }
                 TaskFailureWriteResult.NO_LONGER_RUNNING -> resultForCurrentState(taskId)
                 TaskFailureWriteResult.RETRY -> Result.retry()
             }
@@ -93,8 +123,13 @@ class BackgroundTaskWorker(
             when (latest?.status) {
                 BackgroundTaskStore.Status.CANCELLED,
                 BackgroundTaskStore.Status.PAUSED -> Result.success()
-                BackgroundTaskStore.Status.RUNNING ->
-                    if (store.completeIfRunning(taskId) != null) Result.success() else resultForCurrentState(taskId)
+                BackgroundTaskStore.Status.RUNNING -> {
+                    val completed = store.completeIfRunning(taskId)
+                    if (completed != null) {
+                        TaskNotificationPublisher.publish(applicationContext, completed)
+                        Result.success()
+                    } else resultForCurrentState(taskId)
+                }
                 BackgroundTaskStore.Status.COMPLETED -> Result.success()
                 BackgroundTaskStore.Status.QUEUED -> Result.retry()
                 BackgroundTaskStore.Status.FAILED -> Result.failure()
@@ -123,7 +158,10 @@ class BackgroundTaskWorker(
             } catch (_: IOException) {
                 return Result.retry()
             }
-            if (failed != null) Result.failure() else resultForCurrentState(taskId)
+            if (failed != null) {
+                TaskNotificationPublisher.publish(applicationContext, failed)
+                Result.failure()
+            } else resultForCurrentState(taskId)
         }
     }
 

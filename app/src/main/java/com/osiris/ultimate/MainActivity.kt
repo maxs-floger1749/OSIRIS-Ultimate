@@ -1,7 +1,9 @@
 
 package com.osiris.ultimate
 
+import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -10,6 +12,7 @@ import android.provider.OpenableColumns
 import android.app.SearchManager
 import android.provider.Settings
 import android.os.Bundle
+import android.os.Build
 import android.system.Os
 import android.os.Handler
 import android.os.Looper
@@ -25,6 +28,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.osiris.ultimate.databinding.ActivityMainBinding
@@ -46,6 +50,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var coreDispatcher: AndroidCoreDispatcher
     private lateinit var chatService: AndroidChatService
     private val githubTokenStore by lazy { GitHubTokenStore(applicationContext) }
+    private var pendingResearchTaskId: String? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var tts: TextToSpeech? = null
@@ -88,6 +93,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             if (uri != null) analyzeCsv(uri)
         }
 
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+            pendingResearchTaskId?.let { taskId ->
+                pendingResearchTaskId = null
+                BackgroundTaskScheduler(application).enqueue(taskId, requiresNetwork = true)
+            }
+        }
     private val speechRecognizer =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
 
@@ -323,6 +335,21 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
 
     /** Background research is restricted to public Wikipedia pages and explicit user commands. */
+    private fun enqueueResearchTask(taskId: String, scheduler: BackgroundTaskScheduler) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingResearchTaskId = taskId
+            try {
+                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } catch (_: IllegalStateException) {
+                pendingResearchTaskId = null
+                scheduler.enqueue(taskId, requiresNetwork = true)
+            }
+        } else {
+            scheduler.enqueue(taskId, requiresNetwork = true)
+        }
+    }
     private fun handleBackgroundTaskCommand(message: String): Boolean {
         val command = BackgroundTaskCommandResolver.resolve(message) ?: return false
         val app = application as OsirisApplication
@@ -336,7 +363,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         goal = command.query,
                         permissionScope = "Только чтение общедоступных статей русской Wikipedia; без входа в аккаунты и без изменения внешних данных."
                     )
-                    scheduler.enqueue(task.id, requiresNetwork = true)
+                    enqueueResearchTask(task.id, scheduler)
                     addMessage("Исследование поставлено в фоновую очередь. ID: ${task.id.take(8)}. Проверить состояние: «задачи». Результаты будут сохранены в карточке задачи.", false)
                 } catch (error: Exception) {
                     addMessage("Не удалось создать исследование: ${error.message}", false)
