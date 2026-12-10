@@ -32,10 +32,12 @@ class BackgroundTaskNotificationTest {
 
         val manager = context.getSystemService(NotificationManager::class.java)
         val id = "notification-test-${System.nanoTime()}"
-        val notificationId = id.hashCode()
+        val queuedNotificationId = "$id-queued".hashCode()
+        val completedNotificationId = "$id-completed".hashCode()
+        val failedNotificationId = "$id-failed".hashCode()
         val now = System.currentTimeMillis()
         fun task(status: BackgroundTaskStore.Status) = BackgroundTaskStore.Task(
-            id = id,
+            id = "$id-${status.name.lowercase()}",
             title = "Notification integration test",
             goal = "Verify task notification delivery",
             permissionScope = "Test only",
@@ -50,16 +52,17 @@ class BackgroundTaskNotificationTest {
 
         try {
             TaskNotificationPublisher.publish(context, task(BackgroundTaskStore.Status.QUEUED))
-            assertTrue(manager.activeNotifications.none { it.id == notificationId })
+            assertTrue(manager.activeNotifications.none { it.id == queuedNotificationId })
 
             TaskNotificationPublisher.publish(context, task(BackgroundTaskStore.Status.COMPLETED))
-            assertTrue(manager.activeNotifications.any { it.id == notificationId })
-            manager.cancel(notificationId)
+            assertTrue(manager.activeNotifications.any { it.id == completedNotificationId })
 
             TaskNotificationPublisher.publish(context, task(BackgroundTaskStore.Status.FAILED))
-            assertTrue(manager.activeNotifications.any { it.id == notificationId })
+            assertTrue(manager.activeNotifications.any { it.id == failedNotificationId })
         } finally {
-            manager.cancel(notificationId)
+            manager.cancel(queuedNotificationId)
+            manager.cancel(completedNotificationId)
+            manager.cancel(failedNotificationId)
         }
     }
 }
