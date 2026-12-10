@@ -25,12 +25,17 @@ class WikipediaResearchProcessorTest {
 
     @Test
     fun searchUrlKeepsUserQueryAsAnEncodedParameterOnFixedHttpsHost() {
-        val uri = android.net.Uri.parse(processor.buildSearchUrl("коты & dogs"))
+        val uri = java.net.URI(processor.buildSearchUrl("коты & dogs"))
         assertEquals("https", uri.scheme)
         assertEquals("ru.wikipedia.org", uri.host)
         assertEquals("/w/api.php", uri.path)
-        assertEquals("коты & dogs", uri.getQueryParameter("gsrsearch"))
-        assertEquals("5", uri.getQueryParameter("gsrlimit"))
+        val parameters = uri.rawQuery.split("&").associate { pair ->
+            val parts = pair.split("=", limit = 2)
+            java.net.URLDecoder.decode(parts[0], Charsets.UTF_8.name()) to
+                java.net.URLDecoder.decode(parts.getOrElse(1) { "" }, Charsets.UTF_8.name())
+        }
+        assertEquals("коты & dogs", parameters["gsrsearch"])
+        assertEquals("5", parameters["gsrlimit"])
     }
 
     @Test
