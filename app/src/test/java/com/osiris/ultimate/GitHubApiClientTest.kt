@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import java.net.HttpURLConnection
 import java.net.URL
+import java.io.ByteArrayInputStream
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -162,6 +163,35 @@ class GitHubApiClientTest {
         override fun disconnect() { disconnected = true }
         override fun usingProxy(): Boolean = false
         override fun getResponseCode(): Int = HTTP_MOVED_TEMP
+    }
+
+    @Test fun responseBodyLimitDisconnectsOversizedConnection() {
+        lateinit var connection: PayloadConnection
+        val transport = UrlConnectionGitHubTransport { url ->
+            PayloadConnection(url, ByteArray(GitHubApiClientTransportLimit.bytes + 1) { 65 })
+                .also { connection = it }
+        }
+        try {
+            transport.get("https://example.test/user", null)
+            throw AssertionError("Expected oversized response to be rejected")
+        } catch (error: GitHubApiException) {
+            assertTrue(error.message.orEmpty().contains("2 МиБ"))
+        }
+        assertTrue(connection.disconnected)
+    }
+
+    private object GitHubApiClientTransportLimit {
+        const val bytes = 2 * 1024 * 1024
+    }
+
+    private class PayloadConnection(url: URL, payload: ByteArray) : HttpURLConnection(url) {
+        private val body = ByteArrayInputStream(payload)
+        var disconnected = false
+        override fun connect() = Unit
+        override fun disconnect() { disconnected = true }
+        override fun usingProxy(): Boolean = false
+        override fun getResponseCode(): Int = HTTP_OK
+        override fun getInputStream() = body
     }
 
 }
