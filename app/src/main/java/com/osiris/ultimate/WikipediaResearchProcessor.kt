@@ -22,7 +22,8 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
         }
 
         report(5, "Ищу справочные материалы в Wikipedia", null)
-        report(45, "Ищу библиографические записи в Crossref", null)
+        report(35, "Ищу библиографические записи в Crossref", null)
+        report(60, "Сверяю научные метаданные через OpenAlex", null)
         val result = withContext(Dispatchers.IO) { fetchArticles(query) }
         report(85, "Формирую результат и список источников", result)
         report(100, "Исследование завершено", result)
@@ -67,10 +68,12 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
             val articles = parseArticles(payload)
             val crossref = runCatching { CrossrefResearchClient().search(query) }
             val works = crossref.getOrNull()?.works.orEmpty()
+            val openAlex = runCatching { OpenAlexResearchClient().search(query) }
+            val openAlexWorks = openAlex.getOrNull()?.works.orEmpty()
             return buildString {
                 append("Результаты исследования: ")
                 append(query)
-                append("\nИсточники: русская Wikipedia и библиографический каталог Crossref. ")
+                append("\nИсточники: русская Wikipedia, Crossref и OpenAlex. ")
                 append("Записи Crossref подтверждают наличие публикации, но не истинность её выводов. ")
                 append("Материал автоматически подобран и требует критической проверки.\n")
                 if (articles.isEmpty()) append("\nWikipedia: подходящих статей не найдено.\n")
@@ -102,6 +105,30 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
                         work.publisher?.let { append("Издатель: $it\n") }
                         if (work.abstractText.isNotBlank()) append(work.abstractText).append("\n")
                         append("DOI: ")
+                        append(work.url)
+                        append("\n")
+                    }
+                }
+
+                val knownDois = works.map { it.doi.lowercase() }.toSet()
+                val additionalWorks = openAlexWorks.filterNot { it.doi?.lowercase() in knownDois }
+                if (openAlex.isFailure) {
+                    append("\nOpenAlex: каталог временно недоступен; результаты других источников сохранены.\n")
+                } else if (additionalWorks.isEmpty()) {
+                    append("\nOpenAlex: дополнительных подходящих записей не найдено.\n")
+                } else {
+                    append("\nДополнительные научные записи (OpenAlex):\n")
+                    additionalWorks.forEachIndexed { index, work ->
+                        append("\n")
+                        append(index + 1)
+                        append(". ")
+                        append(work.title)
+                        work.year?.let { append(" ($it)") }
+                        append("\n")
+                        if (work.authors.isNotEmpty()) append("Авторы: ${work.authors.joinToString(", ")}\n")
+                        work.source?.let { append("Издание: $it\n") }
+                        if (work.abstractText.isNotBlank()) append(work.abstractText).append("\n")
+                        append("OpenAlex: ")
                         append(work.url)
                         append("\n")
                     }

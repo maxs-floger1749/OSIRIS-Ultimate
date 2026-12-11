@@ -106,3 +106,14 @@ Only these failures/fixes are documented as verified from the repository history
 - Errors encountered: none during fixture/test preparation.
 - Regression guard: JSON `null` is a valid success result; do not treat it as a missing result. A response must contain exactly one outcome, and error objects must contain exactly `code` and `message`. Keep Kotlin and Python rules aligned.
 - Remaining risks: the schema workflow currently parses schema JSON but does not run a full JSON Schema validator; the executable contract tests cover the added fixtures, while complete schema-validator conformance remains open.
+
+ 
+### 2026-12-12 — Expand bounded research with OpenAlex
+
+- Pre-work check: reread the engineering log and roadmap; inspected `WikipediaResearchProcessor`, `CrossrefResearchClient`, existing research tests, task worker error policy, and Android CI. Confirmed research was limited to Wikipedia plus Crossref and that no general web-search provider or AI analysis runtime exists.
+- Change: add a read-only OpenAlex scholarly discovery client using a fixed HTTPS endpoint, encoded queries, no redirects, bounded timeouts/response size, canonical OpenAlex work IDs, HTTPS-only landing-page links, bounded author/title/abstract extraction, and reconstruction of OpenAlex inverted-index abstracts. Integrate OpenAlex as an optional third source; preserve Wikipedia/Crossref results if it is unavailable and avoid repeating DOI records already returned by Crossref.
+- Files: `app/src/main/java/com/osiris/ultimate/OpenAlexResearchClient.kt`, `app/src/test/java/com/osiris/ultimate/OpenAlexResearchClientTest.kt`, `app/src/main/java/com/osiris/ultimate/WikipediaResearchProcessor.kt`, `docs/ANDROID_FIRST_ROADMAP.md`, `docs/engineering-log/WORK_LOG.md`.
+- Verification: JVM tests are added for fixed host/query encoding, metadata parsing, abstract reconstruction, unsafe IDs/URLs, and empty results. No local Android SDK/checkout is available; CI must validate compilation, unit tests, lint, and emulator smoke tests. No result is claimed before CI completes.
+- Errors encountered: none during source construction. No external API request was executed in this session.
+- Regression guard: never follow redirects from research APIs; keep host fixed, cap response bytes and output, validate identifiers and links, and treat metadata/snippets as untrusted source data rather than instructions. Optional source failures must not erase results from other sources.
+- Remaining risks: OpenAlex is a scholarly index, not general web search. Landing pages are linked but not fetched; there is no AI synthesis or independent fact verification. API behavior and rate limits still require live-device validation.
