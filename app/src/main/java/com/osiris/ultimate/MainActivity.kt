@@ -9,7 +9,6 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.app.SearchManager
 import android.provider.Settings
 import android.os.Bundle
 import android.os.Build

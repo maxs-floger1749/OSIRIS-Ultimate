@@ -75,27 +75,27 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
             return buildString {
                 append("Результаты исследования: ")
                 append(query)
-                append("\nИсточники: русская Wikipedia, Crossref и OpenAlex. ")
+                append("\nИсточники: Bing Web Search RSS, русская Wikipedia, Crossref и OpenAlex. ")
                 append("Записи Crossref подтверждают наличие публикации, но не истинность её выводов. ")
                 append("Материал автоматически подобран и требует критической проверки.\n")
                 if (webSearch.isFailure) {
-                    append("\\nВеб-поиск Bing: сервис временно недоступен; результаты остальных источников сохранены.\\n")
+                    append("\nВеб-поиск Bing: сервис временно недоступен; результаты остальных источников сохранены.\n")
                 } else if (webSearch.getOrNull()?.items.isNullOrEmpty()) {
-                    append("\\nВеб-поиск Bing: подходящих результатов не найдено.\\n")
+                    append("\nВеб-поиск Bing: подходящих результатов не найдено.\n")
                 } else {
-                    append("\\nРезультаты веб-поиска (Bing):\\n")
+                    append("\nРезультаты веб-поиска (Bing):\n")
                     webSearch.getOrNull()?.items?.forEachIndexed { index, item ->
-                        append("\\n")
+                        append("\n")
                         append(index + 1)
                         append(". ")
                         append(item.title)
-                        append("\\n")
-                        if (item.snippet.isNotBlank()) append(item.snippet).append("\\n")
+                        append("\n")
+                        if (item.snippet.isNotBlank()) append(item.snippet).append("\n")
                         append("Сайт: ")
                         append(item.domain)
-                        append("\\nИсточник: ")
+                        append("\nИсточник: ")
                         append(item.url)
-                        append("\\n")
+                        append("\n")
                     }
                 }
                 if (articles.isEmpty()) append("\nWikipedia: подходящих статей не найдено.\n")

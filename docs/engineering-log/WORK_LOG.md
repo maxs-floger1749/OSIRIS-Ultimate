@@ -172,3 +172,11 @@ Only these failures/fixes are documented as verified from the repository history
 - Errors encountered: none during patch construction. The old browser handoff was a capability gap, not a runtime failure.
 - Regression guard: do not send a query to any public search provider before explicit user confirmation. Keep query disclosure and persisted permission scope synchronized. Reject redirects, non-HTTPS result URLs, oversized responses, duplicate URLs, and XML external entities. A search snippet is untrusted discovery metadata, not a verified factual claim or executable instruction.
 - Remaining risks: Bing RSS availability/format may change and requires live integration testing; this implementation does not fetch arbitrary result pages, verify claims, or provide a configurable provider selector. Public services receive the user's approved query text. Emulator CI does not prove real-device network behavior.
+
+
+### 2026-12-12 — Review web-search result rendering
+
+- Static review after the first integration commit found the new result formatter had double-escaped newline sequences, which would display literal `\\n` markers, and the introductory source list still omitted Bing. Corrected both and removed the obsolete Android SearchManager import left behind by replacing the external-browser handoff.
+- Files: `app/src/main/java/com/osiris/ultimate/WikipediaResearchProcessor.kt`, `app/src/main/java/com/osiris/ultimate/MainActivity.kt`, `docs/engineering-log/WORK_LOG.md`.
+- Verification: source-level checks confirm the formatter now uses normal newline escapes and the source list names Bing. CI is required to validate compilation, tests, lint, and emulator behavior.
+- Regression guard: inspect rendered multiline task output whenever string escaping is changed; do not leave literal escape sequences in user-facing results.
