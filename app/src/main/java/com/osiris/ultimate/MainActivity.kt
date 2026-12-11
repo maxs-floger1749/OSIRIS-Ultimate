@@ -72,8 +72,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private var activeModelLabel = "Модель не выбрана"
 
+    private val llamaBridge by lazy { LlamaBridge() }
+
     private val modelRuntime: LocalModelRuntime by lazy {
-        LlamaCppModelRuntime(::loadModel, ::generate, ::unloadModel)
+        LlamaCppModelRuntime(
+            llamaBridge::loadModelNative,
+            llamaBridge::generateNative,
+            llamaBridge::unloadModelNative
+        )
     }
 
     @Volatile
@@ -87,10 +93,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     @Volatile
     private var generating = false
-
-    external fun loadModel(modelPath: String): Boolean
-    external fun generate(input: String): String
-    external fun unloadModel()
 
     private val modelPicker =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -173,7 +175,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         nativeLoaded = try {
-            System.loadLibrary("osiris_jni")
+            LlamaBridge.loadLibrary()
             true
         } catch (error: UnsatisfiedLinkError) {
             false
