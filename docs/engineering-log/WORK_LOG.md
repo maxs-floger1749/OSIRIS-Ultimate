@@ -138,3 +138,15 @@ Only these failures/fixes are documented as verified from the repository history
 - Errors encountered: code review found a consent/disclosure mismatch before this change; no user query was sent by this session.
 - Regression guard: never create or enqueue a research task before the user approves external query sharing. Keep stored permission scope and help text synchronized with the actual source list.
 - Remaining risks: public research APIs receive the query text. The current module still does not fetch arbitrary web pages or perform LLM synthesis.
+
+
+### 2026-12-12 — Fix OpenAlex/Crossref duplicate filtering
+
+- Pre-work check: reread the engineering log; verified the current branch head, PR state, main SHA, latest Android CI steps, and the exact research processor/client/tests. Confirmed this defect was not already recorded as fixed.
+- Finding: the OpenAlex merge used an inverted filter predicate: it discarded records without a DOI and novel DOI records, while retaining records already present in Crossref.
+- Change: extract a pure excludeCrossrefDuplicates function. It removes only records whose non-null DOI already exists in Crossref (case-insensitive), while preserving novel DOI records and records without a DOI. Add regression tests for all three cases and case-insensitive matching.
+- Files: app/src/main/java/com/osiris/ultimate/OpenAlexResearchClient.kt, app/src/main/java/com/osiris/ultimate/WikipediaResearchProcessor.kt, app/src/test/java/com/osiris/ultimate/OpenAlexResearchClientTest.kt, docs/ANDROID_FIRST_ROADMAP.md, docs/engineering-log/WORK_LOG.md.
+- Verification: source-level anchors and patch construction passed. No local checkout/Android SDK is available; CI must run Kotlin tests, lint, and emulator smoke tests. No test success is claimed before CI completes.
+- Errors encountered: none during patch preparation. The incorrect predicate was a code-review finding, not a reported runtime crash.
+- Regression guard: OpenAlex must keep unique scholarly records even when DOI metadata is missing; DOI de-duplication must be case-insensitive and must remove only confirmed Crossref duplicates.
+- Remaining risks: this fixes scholarly catalogue merging only. General web search, arbitrary page extraction, AI synthesis, and independent claim verification are still not implemented.

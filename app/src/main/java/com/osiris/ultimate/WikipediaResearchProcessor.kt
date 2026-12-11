@@ -111,7 +111,7 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
                 }
 
                 val knownDois = works.map { it.doi.lowercase() }.toSet()
-                val additionalWorks = openAlexWorks.filterNot { it.doi == null || it.doi.lowercase() !in knownDois }
+                val additionalWorks = excludeCrossrefDuplicates(openAlexWorks, knownDois)
                 if (openAlex.isFailure) {
                     append("\nOpenAlex: каталог временно недоступен; результаты других источников сохранены.\n")
                 } else if (additionalWorks.isEmpty()) {

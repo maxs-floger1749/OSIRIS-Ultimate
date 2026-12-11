@@ -137,6 +137,20 @@ internal class OpenAlexResearchClient(
     }
 }
 
+/**
+ * Removes records already present in Crossref while retaining OpenAlex records
+ * that do not expose a DOI. DOI matching is case-insensitive.
+ */
+internal fun excludeCrossrefDuplicates(
+    openAlexWorks: List<OpenAlexWork>,
+    crossrefDois: Set<String>
+): List<OpenAlexWork> {
+    val normalizedDois = crossrefDois.map { it.lowercase() }.toSet()
+    return openAlexWorks.filter { work ->
+        work.doi == null || work.doi.lowercase() !in normalizedDois
+    }
+}
+
 internal data class OpenAlexSearchResult(val works: List<OpenAlexWork>)
 internal data class OpenAlexWork(
     val title: String,
