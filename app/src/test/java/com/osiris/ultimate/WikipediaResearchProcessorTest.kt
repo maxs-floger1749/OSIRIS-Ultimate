@@ -54,6 +54,30 @@ class WikipediaResearchProcessorTest {
     }
 
     @Test
+    fun repeatedEvidenceSentencesRequireDistinctHostsAndPreserveProvenance() {
+        val repeated = "This carefully documented sentence describes the same important research finding across sources."
+        val pages = listOf(
+            ResearchPageSource("First", "https://www.example.com/a", "$repeated A unique sentence."),
+            ResearchPageSource("Mirror", "https://example.com/b", repeated),
+            ResearchPageSource("Second host", "https://research.example.org/paper", repeated)
+        )
+        val matches = findRepeatedEvidenceSentences(pages)
+        assertEquals(1, matches.size)
+        assertEquals(repeated, matches.single().sentence)
+        assertEquals(listOf("First", "Second host"), matches.single().sources.map { it.title })
+        assertEquals(2, matches.single().sources.size)
+    }
+
+    @Test
+    fun ignoresShortSentencesAndDoesNotInventSemanticAgreement() {
+        val pages = listOf(
+            ResearchPageSource("First", "https://a.example/1", "Short text."),
+            ResearchPageSource("Second", "https://b.example/2", "Short text.")
+        )
+        assertTrue(findRepeatedEvidenceSentences(pages).isEmpty())
+    }
+
+    @Test
     fun sourceFailureIsCapturedSoOtherProvidersCanContinue() {
         val result = runResearchSource<String> { throw IllegalStateException("provider offline") }
         assertTrue(result.isFailure)

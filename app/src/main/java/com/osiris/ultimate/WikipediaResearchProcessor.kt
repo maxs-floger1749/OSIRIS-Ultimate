@@ -107,6 +107,28 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
                     append("Разные хосты сами по себе не доказывают независимость редакций; ")
                     append("автоматическая проверка истинности утверждений по этим материалам пока не выполняется.\n")
                 }
+                val pageEvidence = fetchedPages.mapNotNull { (searchItem, pageResult) ->
+                    pageResult.getOrNull()?.let { page ->
+                        ResearchPageSource(
+                            title = page.title.ifBlank { searchItem.title },
+                            url = page.sourceUrl,
+                            text = page.text
+                        )
+                    }
+                }
+                val repeatedEvidence = findRepeatedEvidenceSentences(pageEvidence)
+                if (repeatedEvidence.isNotEmpty()) {
+                    append("\\nПовторяющиеся фрагменты между загруженными страницами (сигнал возможного общего текста, не подтверждение факта):\\n")
+                    repeatedEvidence.forEachIndexed { index, match ->
+                        append(index + 1).append(". ")
+                        append(match.sentence).append("\\n")
+                        match.sources.forEach { source ->
+                            append("   — ").append(source.title).append(": ").append(source.url).append("\\n")
+                        }
+                    }
+                } else if (pageEvidence.size > 1) {
+                    append("\\nТочных повторяющихся предложений между загруженными страницами не обнаружено. Это не исключает пересказ, перевод или смысловое совпадение.\\n")
+                }
                 if (articles.isFailure) {
                     append("\nWikipedia: сервис временно недоступен; остальные источники обработаны независимо.\n")
                 } else if (articles.getOrNull().isNullOrEmpty()) {

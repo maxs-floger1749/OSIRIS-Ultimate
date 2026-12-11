@@ -70,3 +70,14 @@ class BingRssSearchClientTest {
 - Tests: added cases for www/non-www normalization, separate host retention, and zero/one limits. Source-anchor checks passed; Android CI is required to establish compilation, tests, lint, and emulator compatibility.
 - Regression guard: retain the one-host-per-fetch rule and do not describe host diversity or matching catalogue records as factual corroboration.
 - Remaining risk: hostname diversity is only a coarse source-diversity measure; subdomains and syndication networks can still share ownership/content. Claim-level evidence mapping and independent corroboration remain future work.
+
+
+### 2026-12-12 — Add exact-overlap evidence signals to web research
+
+- Pre-work check: reread the engineering log and inspected the current research processor, extracted-page model, and research tests. Verified branch head `0e44985b810aef2caf7210fc2d5d92514a6eef13`, PR head alignment, and unchanged main before editing. Confirmed no claim extraction, evidence mapping, or cross-page comparison existed.
+- Change: added a deterministic, bounded exact-sentence overlap detector for successfully fetched web pages. It reports repeated sentences only when present on at least two normalized hostnames, keeps title and source URL provenance, ignores short text, deduplicates repeats within a page, and caps displayed matches.
+- Interpretation guard: output explicitly labels overlap as a possible shared-text/syndication signal, not factual confirmation. It does not infer semantic equivalence, source independence, or truth. Lack of exact overlap does not imply independent reporting.
+- Files: `app/src/main/java/com/osiris/ultimate/ResearchEvidenceSignals.kt` (new), `app/src/main/java/com/osiris/ultimate/WikipediaResearchProcessor.kt`, `app/src/test/java/com/osiris/ultimate/WikipediaResearchProcessorTest.kt`, `docs/engineering-log/WORK_LOG.md`.
+- Tests: added coverage for cross-host repetition, www normalization, provenance retention, same-host mirrors, and short-text rejection. Source construction checks passed; Android CI is still required for compilation and runtime verification.
+- Regression guard: never label repeated text as corroboration; it may indicate copied/syndicated material. Keep source URLs attached to every reported match.
+- Remaining risk: exact text matching misses paraphrases, translations, and semantic agreement; it is a limited provenance diagnostic, not claim-level fact checking.
