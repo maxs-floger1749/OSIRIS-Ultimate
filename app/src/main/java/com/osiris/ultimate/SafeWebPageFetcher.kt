@@ -152,6 +152,12 @@ internal class SafeWebPageFetcher(
         private const val MAX_EXTRACTED_TEXT_CHARS = 6_000
         private const val USER_AGENT = "OSIRIS-Ultimate/1.0 (Android; bounded read-only research)"
 
+        internal fun validateDnsAnswers(addresses: List<InetAddress>) {
+            if (addresses.isEmpty() || addresses.any { !isPublicAddress(it) }) {
+                throw UnknownHostException("Домен разрешается в непубличный или зарезервированный IP-адрес.")
+            }
+        }
+
         internal fun isPublicAddress(address: InetAddress): Boolean {
             if (address.isAnyLocalAddress || address.isLoopbackAddress ||
                 address.isLinkLocalAddress || address.isSiteLocalAddress ||
@@ -200,9 +206,7 @@ private object PublicInternetDns : Dns {
         } catch (error: Exception) {
             throw UnknownHostException("Не удалось разрешить публичный адрес узла.")
         }
-        if (addresses.isEmpty() || addresses.any { !SafeWebPageFetcher.isPublicAddress(it) }) {
-            throw UnknownHostException("Домен разрешается в непубличный или зарезервированный IP-адрес.")
-        }
+        SafeWebPageFetcher.validateDnsAnswers(addresses)
         return addresses
     }
 }

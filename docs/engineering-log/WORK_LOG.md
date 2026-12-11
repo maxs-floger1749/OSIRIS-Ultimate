@@ -203,3 +203,6 @@ Only these failures/fixes are documented as verified from the repository history
 - Errors encountered: none during patch preparation. This is a new security-sensitive network boundary; static review and CI are not a substitute for live adversarial network testing.
 - Regression guard: never fetch a search result without URL policy validation; never permit redirects; validate DNS answers in the resolver actually used by OkHttp; reject a host if any returned address is non-public; cap bytes/time/pages/text; preserve the exact source URL; do not treat page text as instructions.
 - Remaining risks: DNS resolution and outbound traffic still rely on Android/OkHttp behavior and require adversarial device testing. The IP-range filter is conservative but cannot replace OS-level egress isolation. Pages requiring JavaScript are unsupported. No independent fact verification or LLM synthesis is added.
+
+
+- Post-commit review correction: fixed escaped newline literals in the new page-extraction section so task output renders real line breaks. Extracted the DNS-answer acceptance check into a shared validator used by the production resolver and strengthened tests to reject empty and mixed public/private DNS answer sets. This was caught by reviewing the committed source; no CI failure was needed to identify it.

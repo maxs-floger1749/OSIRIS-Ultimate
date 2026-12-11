@@ -8,7 +8,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.net.InetAddress
-import java.net.UnknownHostException
 
 class SafeWebPageFetcherTest {
     private val fetcher = SafeWebPageFetcher(Dns { hostname ->
@@ -106,5 +105,13 @@ class SafeWebPageFetcherTest {
         val privateDns = Dns { listOf(InetAddress.getByName("192.168.1.2")) }
         val answers = privateDns.lookup("example.com")
         assertFalse(SafeWebPageFetcher.isPublicAddress(answers.single()))
+        assertTrue(runCatching { SafeWebPageFetcher.validateDnsAnswers(answers) }.isFailure)
+        assertTrue(runCatching {
+            SafeWebPageFetcher.validateDnsAnswers(listOf(
+                InetAddress.getByName("1.1.1.1"),
+                InetAddress.getByName("10.0.0.1")
+            ))
+        }.isFailure)
+        assertTrue(runCatching { SafeWebPageFetcher.validateDnsAnswers(emptyList()) }.isFailure)
     }
 }
