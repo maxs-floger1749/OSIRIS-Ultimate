@@ -1,7 +1,11 @@
 package com.osiris.ultimate
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
+import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -18,32 +22,69 @@ internal class TaskManagementDialog(private val context: Context) {
     fun show() = showList()
 
     private fun showList() {
-        val tasks = runCatching { store.list() }.getOrElse {
-            AlertDialog.Builder(context)
-                .setTitle("Фоновые задачи")
-                .setMessage("Не удалось загрузить список: ${it.message}")
-                .setPositiveButton("Закрыть", null)
-                .show()
-            return
+        val handler = Handler(Looper.getMainLooper())
+        val visibleTasks = mutableListOf<BackgroundTaskStore.Task>()
+        val adapter = ArrayAdapter(
+            context,
+            android.R.layout.simple_list_item_1,
+            mutableListOf<String>()
+        )
+        val list = ListView(context).apply {
+            this.adapter = adapter
+            dividerHeight = 1
         }
-        val labels = tasks.take(50).map { task ->
-            "${statusLabel(task.status)} • ${task.progress}%\n${task.title}\nID: ${task.id.take(8)}"
-        }.toTypedArray()
-        val builder = AlertDialog.Builder(context)
-            .setTitle("Фоновые задачи (${tasks.size})")
-        if (tasks.isEmpty()) {
-            builder.setMessage("Список пуст. Запустите исследование командой «исследуй: тема».")
-        } else {
-            builder.setItems(labels) { _, index -> tasks.getOrNull(index)?.let(::showDetails) }
-        }
-        builder.setNegativeButton("Закрыть", null)
+        val dialog = AlertDialog.Builder(context)
+            .setTitle("Фоновые задачи")
+            .setView(list)
+            .setNegativeButton("Закрыть", null)
             .setNeutralButton("Обновить", null)
-        val dialog = builder.create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                dialog.dismiss()
-                showList()
+            .create()
+
+        val refresh: () -> Unit = {
+            val result = runCatching { store.list() }
+            adapter.clear()
+            visibleTasks.clear()
+            result.onSuccess { tasks ->
+                visibleTasks.addAll(tasks.take(50))
+                if (visibleTasks.isEmpty()) {
+                    adapter.add("Список пуст. Запустите исследование командой «исследуй: тема».")
+                } else {
+                    visibleTasks.forEach { task ->
+                        adapter.add(
+                            "${statusLabel(task.status)} • ${task.progress}%\n" +
+                                "${task.title}\nID: ${task.id.take(8)}"
+                        )
+                    }
+                }
+                dialog.setTitle(
+                    if (tasks.size > 50) "Фоновые задачи (${tasks.size}, последние 50)"
+                    else "Фоновые задачи (${tasks.size})"
+                )
+            }.onFailure { error ->
+                adapter.add("Не удалось загрузить список: ${error.message ?: "неизвестная ошибка"}")
+                dialog.setTitle("Фоновые задачи")
             }
+            adapter.notifyDataSetChanged()
+        }
+
+        val poll = object : Runnable {
+            override fun run() {
+                if (!dialog.isShowing) return
+                refresh()
+                handler.postDelayed(this, REFRESH_INTERVAL_MS)
+            }
+        }
+
+        list.setOnItemClickListener { _, _, index, _ ->
+            visibleTasks.getOrNull(index)?.let(::showDetails)
+        }
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { refresh() }
+            refresh()
+            handler.postDelayed(poll, REFRESH_INTERVAL_MS)
+        }
+        dialog.setOnDismissListener {
+            handler.removeCallbacks(poll)
         }
         dialog.show()
     }
@@ -143,5 +184,9 @@ internal class TaskManagementDialog(private val context: Context) {
         BackgroundTaskStore.Status.CANCELLED -> "Отменена"
         BackgroundTaskStore.Status.COMPLETED -> "Завершена"
         BackgroundTaskStore.Status.FAILED -> "Ошибка"
+    }
+
+    private companion object {
+        const val REFRESH_INTERVAL_MS = 2_500L
     }
 }
