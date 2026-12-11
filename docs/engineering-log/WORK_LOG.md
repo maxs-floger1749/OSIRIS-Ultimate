@@ -209,3 +209,6 @@ Only these failures/fixes are documented as verified from the repository history
 
 
 - Follow-up formatting verification: normalized the Kotlin newline escape sequences in the page-extraction output block and rechecked the source excerpt before CI.
+
+
+- IPv6 policy review: expanded the special-purpose rejection from only Teredo to the full 2001:0000::/23 special-purpose block, which also covers ORCHID prefixes. Added explicit ORCHID regression cases before CI completion.

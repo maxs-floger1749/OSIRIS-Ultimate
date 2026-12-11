@@ -51,7 +51,7 @@ class SafeWebPageFetcherTest {
 
     @Test
     fun rejectsNonGlobalIpv6AndAcceptsGlobalUnicast() {
-        listOf("::1", "fc00::1", "fe80::1", "2001:db8::1", "2001:0::1", "2002::1").forEach { value ->
+        listOf("::1", "fc00::1", "fe80::1", "2001:db8::1", "2001:0::1", "2001:10::1", "2001:20::1", "2002::1").forEach { value ->
             assertFalse("$value must not be public", SafeWebPageFetcher.isPublicAddress(InetAddress.getByName(value)))
         }
         assertTrue(SafeWebPageFetcher.isPublicAddress(InetAddress.getByName("2606:4700:4700::1111")))

@@ -189,10 +189,10 @@ internal class SafeWebPageFetcher(
                 val documentationPrefix = first == 0x20 && second == 0x01 &&
                     (bytes[2].toInt() and 0xff) == 0x0d &&
                     (bytes[3].toInt() and 0xff) == 0xb8
-                val teredoPrefix = first == 0x20 && second == 0x01 &&
-                    bytes[2].toInt() == 0 && bytes[3].toInt() == 0
+                val specialPurpose2001Prefix = first == 0x20 && second == 0x01 &&
+                    (((bytes[2].toInt() and 0xff) shl 8) or (bytes[3].toInt() and 0xff)) <= 0x01ff
                 val sixToFourPrefix = first == 0x20 && second == 0x02
-                return inGlobalUnicast && !documentationPrefix && !teredoPrefix && !sixToFourPrefix
+                return inGlobalUnicast && !documentationPrefix && !specialPurpose2001Prefix && !sixToFourPrefix
             }
             return false
         }
