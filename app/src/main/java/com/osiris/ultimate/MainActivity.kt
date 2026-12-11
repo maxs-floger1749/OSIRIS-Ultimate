@@ -15,7 +15,7 @@ import android.os.Build
 import android.system.Os
 import android.os.Handler
 import android.os.Looper
-import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
@@ -62,6 +62,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var speechInput: OfflineSpeechInput? = null
+    private var speechListening = false
 
     @Volatile
     private var nativeLoaded = false
@@ -110,23 +112,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 BackgroundTaskScheduler(application).enqueue(taskId, requiresNetwork = true)
             }
         }
-    private val speechRecognizer =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-
-            if (result.resultCode == RESULT_OK) {
-                val spokenText = result.data
-                    ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-                    ?.firstOrNull()
-                    ?.trim()
-
-                if (!spokenText.isNullOrEmpty()) {
-                    binding.messageInput.setText(spokenText)
-                    binding.messageInput.setSelection(spokenText.length)
-                    submitMessage(spokenText)
-                } else {
-                    addMessage("Не удалось распознать речь, Мистер.", false)
-                }
+    private val microphonePermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                startSpeechRecognition()
             } else {
+                addMessage("Для голосового ввода необходимо разрешение на микрофон.", false)
                 binding.statusText.text = "OSIRIS • Готов"
             }
         }
@@ -151,6 +142,25 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         )
         tts = TextToSpeech(this, this)
+        speechInput = OfflineSpeechInput(
+            context = this,
+            onResult = { spokenText ->
+                speechListening = false
+                if (_binding != null && !closing) {
+                    binding.messageInput.setText(spokenText)
+                    binding.messageInput.setSelection(spokenText.length)
+                    binding.statusText.text = "OSIRIS • Готов"
+                    submitMessage(spokenText)
+                }
+            },
+            onError = { message ->
+                speechListening = false
+                if (_binding != null && !closing) {
+                    binding.statusText.text = "OSIRIS • Готов"
+                    addMessage(message, false)
+                }
+            }
+        )
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
             val bars = insets.getInsets(
@@ -195,10 +205,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         binding.voiceButton.setOnClickListener {
-            if (tts?.isSpeaking == true) {
-                tts?.stop()
-            } else {
-                startSpeechRecognition()
+            when {
+                tts?.isSpeaking == true -> tts?.stop()
+                speechListening -> {
+                    speechInput?.stop()
+                    speechListening = false
+                    binding.statusText.text = "OSIRIS • Готов"
+                }
+                else -> startSpeechRecognition()
             }
         }
 
@@ -296,38 +310,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun startSpeechRecognition() {
         if (closing || loading || generating || !historyReady) return
 
-        if (tts?.isSpeaking == true) {
-            tts?.stop()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+            return
         }
 
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-            )
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ru-RU")
-            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Слушаю вас, Мистер...")
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-        }
-
-        try {
-            binding.statusText.text = "OSIRIS • Слушаю..."
-            speechRecognizer.launch(intent)
-        } catch (_: ActivityNotFoundException) {
-            binding.statusText.text = "OSIRIS • Готов"
-            addMessage(
-                "На устройстве не найдено приложение для распознавания речи.",
-                false
-            )
-        } catch (error: Exception) {
-            binding.statusText.text = "OSIRIS • Готов"
-            addMessage(
-                "Ошибка голосового ввода: ${error.message}",
-                false
-            )
-        }
+        if (tts?.isSpeaking == true) tts?.stop()
+        binding.statusText.text = "OSIRIS • Слушаю офлайн..."
+        speechListening = speechInput?.start() == true
+        if (!speechListening) binding.statusText.text = "OSIRIS • Готов"
     }
 
     private fun submitMessage(message: String) {
@@ -1247,6 +1238,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         closing = true
+
+        speechInput?.destroy()
+        speechInput = null
+        speechListening = false
 
         tts?.stop()
         tts?.shutdown()
