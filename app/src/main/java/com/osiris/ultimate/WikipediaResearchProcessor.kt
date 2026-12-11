@@ -37,6 +37,9 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
         val works = crossref.getOrNull()?.works.orEmpty()
         val openAlex = runResearchSource { OpenAlexResearchClient().search(query) }
         val openAlexWorks = openAlex.getOrNull()?.works.orEmpty()
+        val fetchedPages = webSearch.getOrNull()?.items.orEmpty().take(MAX_FETCHED_WEB_PAGES).map { item ->
+            item to runResearchSource { SafeWebPageFetcher().fetch(item.url) }
+        }
         val sourceResults = listOf(articles, webSearch, crossref, openAlex)
         if (sourceResults.all { it.isFailure }) {
             val failures = sourceResults.mapNotNull { it.exceptionOrNull() }
@@ -66,6 +69,33 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
                         append("\nИсточник: ")
                         append(item.url)
                         append("\n")
+                    }
+
+                    fetchedPages.forEachIndexed { index, (searchItem, pageResult) ->
+                        if (pageResult.isSuccess) {
+                            val page = pageResult.getOrThrow()
+                            append("\\nИзвлечённая веб-страница ")
+                            append(index + 1)
+                            append(": ")
+                            append(page.title)
+                            append("\\n")
+                            if (page.description.isNotBlank()) append(page.description).append("\\n")
+                            append(page.text)
+                            append("\\nИсходная ссылка: ")
+                            append(page.sourceUrl)
+                            append("\\n")
+                            page.canonicalUrl?.let {
+                                append("Canonical: ").append(it).append("\\n")
+                            }
+                        } else {
+                            append("\\nСтраница не загружена (")
+                            append(searchItem.domain)
+                            append("): ")
+                            append(pageResult.exceptionOrNull()?.message ?: "ошибка загрузки")
+                            append("\\nСсылка сохранена: ")
+                            append(searchItem.url)
+                            append("\\n")
+                        }
                     }
                 }
                 if (articles.isFailure) {
@@ -214,6 +244,7 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
         private const val MAX_DISPLAY_EXTRACT_CHARS = 2_000
         private const val MAX_OUTPUT_CHARS = 18_000
         private const val MAX_ARTICLES = 5
+        private const val MAX_FETCHED_WEB_PAGES = 2
         private const val USER_AGENT = "OSIRIS-Ultimate/1.0 (Android; read-only Wikipedia research)"
     }
 }
