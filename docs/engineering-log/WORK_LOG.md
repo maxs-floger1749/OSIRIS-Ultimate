@@ -238,3 +238,14 @@ Only these failures/fixes are documented as verified from the repository history
 - Verification: patch anchors confirmed both invalid constructions were replaced. No local Gradle/Android SDK execution is available here; a new Android CI run is required. The previous two Android runs remain recorded as failures; no success is claimed.
 - Regression guard: implement OkHttp `Dns` test doubles as anonymous objects unless the library type is explicitly declared as a Kotlin `fun interface`.
 - Next: wait for Android unit-test compilation and then complete the planned chat URL-linkification change only after this baseline is green.
+
+
+
+### 2026-12-12 — Make web sources clickable in assistant chat messages
+
+- Pre-work check: reread the engineering log and inspected the exact chat message renderer. Confirmed research results include plain source URLs and the assistant message is rendered as a TextView. Verified branch head `35df18a0d53b587246f4f785aa83d1d74f5274a4`, PR head alignment, and unchanged main before editing.
+- Change: assistant messages now pass through Android Linkify's WEB_URLS matcher and use LinkMovementMethod when URLSpan links are present. Links receive a contrasting color. User messages are not auto-linkified. WEB_URLS is used instead of generic URI matching so arbitrary schemes are not made clickable.
+- Files: `app/src/main/java/com/osiris/ultimate/MainActivity.kt`, `docs/engineering-log/WORK_LOG.md`.
+- Verification: source-level anchor checks passed; the change is awaiting Android CI compilation/lint and emulator smoke tests. No local Android build is available. The baseline unit-test and lint steps for commit `35df18a` passed, but its emulator smoke tests were still running at patch time.
+- Regression guard: only assistant text is linkified; use WEB_URLS rather than ALL; set LinkMovementMethod only when URLSpan spans exist.
+- Remaining risks: device/browser handoff has not yet been exercised on a physical Android device; no claim of successful external browser launch until smoke/device testing confirms it.

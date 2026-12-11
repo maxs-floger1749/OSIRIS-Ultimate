@@ -22,6 +22,8 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.EditText
 import android.text.InputType
+import android.text.util.Linkify
+import android.text.method.LinkMovementMethod
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1165,6 +1167,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun textLinksExist(view: TextView): Boolean =
+        (view.text as? android.text.Spannable)?.getSpans(
+            0, view.text.length, android.text.style.URLSpan::class.java
+        )?.isNotEmpty() == true
+
     private fun addMessage(
         message: String,
         fromUser: Boolean,
@@ -1193,6 +1200,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             text = message
             textSize = 16f
             setTextColor(Color.WHITE)
+            if (!fromUser) {
+                // Make HTTPS/HTTP references in assistant research output tappable.
+                // WEB_URLS deliberately avoids auto-linking arbitrary URI schemes.
+                Linkify.addLinks(this, Linkify.WEB_URLS)
+                if (textLinksExist(this)) {
+                    movementMethod = LinkMovementMethod.getInstance()
+                    setLinkTextColor(Color.rgb(130, 190, 255))
+                }
+            }
             setPadding(dp(14), dp(10), dp(14), dp(10))
 
             background = GradientDrawable().apply {
