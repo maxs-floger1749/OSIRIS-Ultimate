@@ -119,14 +119,10 @@ internal object SystemPromptBuilder {
     """.trimIndent()
 
     fun build(userContext: String): String = """
-        <|system|>
-        $SYSTEM_PROMPT
-        <|end|>
-
-        <|user_context|>
-        $userContext
-        <|end|>
-
-        <|assistant|>
+        <|im_start|>system
+        $SYSTEM_PROMPT<|im_end|>
+        <|im_start|>user
+        $userContext<|im_end|>
+        <|im_start|>assistant
     """.trimIndent()
 }
