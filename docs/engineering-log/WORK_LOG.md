@@ -69,3 +69,15 @@ Only these failures/fixes are documented as verified from the repository history
 - Verification: repository tree and recent commit history inspected before creating the log; latest Android workflow state checked.
 - Errors encountered in this logging task: none recorded.
 - Next: check the latest Android CI result for `a0dd17f`, then continue with the next uncompleted roadmap item. Do not repeat already-completed background-I/O work unless a reproduced defect requires it.
+
+
+### 2026-12-11 — Move chat-history work off the UI thread
+
+- Pre-work check: reread this log, inspected current branch head and roadmap, searched `MainActivity`, `ChatHistoryStore`, and existing chat-history tests. The store already bounded and validated transcripts, but `onCreate()` called `load()` synchronously and `addMessage()` performed JSON selection/serialization on the UI thread.
+- Change: startup transcript loading now runs on the ordered app I/O executor. Send, CSV, and voice controls are disabled until history restoration completes. Transcript appends are queued on that same single-thread executor; this preserves the ordering guarantee that a user's turn is persisted before the subsequent model request reads recent context. UI rendering and status changes remain on the main thread.
+- Files: `app/src/main/java/com/osiris/ultimate/MainActivity.kt`, `docs/ANDROID_FIRST_ROADMAP.md`, `docs/engineering-log/WORK_LOG.md`.
+- Commit: this log entry is included in the commit that introduces the change; see the containing Git commit for its exact SHA.
+- Verification: source-level anchor checks passed while applying the change; no local Android SDK/checkout is available in this session. CI must validate compilation, unit tests, lint, and emulator smoke tests before this is called verified.
+- Errors encountered: none during the source transformation. No test result is claimed yet.
+- Regression guard: do not move history append to an independent executor without preserving write-before-generation ordering; that can cause the model to read stale conversation context. Do not enable chat controls before the initial history load callback completes.
+- Remaining risks: SharedPreferences `apply()` writes to disk asynchronously by platform design; this change moves JSON parsing/serialization off the UI thread but does not add a transactional database or guarantee fsync durability for each chat turn.

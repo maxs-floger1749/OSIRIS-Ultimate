@@ -45,7 +45,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var _binding: ActivityMainBinding? = null
     private val binding get() = checkNotNull(_binding)
 
-    private val executor = Executors.newSingleThreadExecutor()
+    private val executor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "osiris-app-io").apply { isDaemon = true }
+    }
     private val taskExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "osiris-task-commands").apply { isDaemon = true }
     }
@@ -77,6 +79,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     @Volatile
     private var closing = false
+
+    @Volatile
+    private var historyReady = false
 
     @Volatile
     private var generating = false
@@ -144,18 +149,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 CsvAnalyzer.analyze(sourceName, csvText).toDisplayText()
             }
         )
-        val savedMessages = chatHistoryStore.load()
-        if (savedMessages.isEmpty()) {
-            addMessage(
-                "Добро пожаловать, Мистер. Я OSIRIS. Нажмите на статус вверху, чтобы выбрать OSIRIS Neural или резервную Qwen.",
-                false
-            )
-        } else {
-            savedMessages.forEach { message ->
-                addMessage(message.content, message.role == ChatMessage.ROLE_USER, persist = false)
-            }
-        }
-
         tts = TextToSpeech(this, this)
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
@@ -196,7 +189,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         binding.csvButton.setOnClickListener {
-            if (loading || generating || closing) return@setOnClickListener
+            if (loading || generating || closing || !historyReady) return@setOnClickListener
             csvPicker.launch(arrayOf("*/*"))
         }
 
@@ -206,6 +199,52 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             } else {
                 startSpeechRecognition()
             }
+        }
+
+        binding.sendButton.isEnabled = false
+        binding.csvButton.isEnabled = false
+        binding.voiceButton.isEnabled = false
+        binding.statusText.text = "OSIRIS • Загрузка истории..."
+        loadChatHistoryAsync()
+    }
+
+    private fun loadChatHistoryAsync() {
+        try {
+            executor.execute {
+                val savedMessages = chatHistoryStore.load()
+                mainHandler.post {
+                    if (_binding == null || closing) return@post
+                    if (savedMessages.isEmpty()) {
+                        addMessage(
+                            "Добро пожаловать, Мистер. Я OSIRIS. Нажмите на статус вверху, чтобы выбрать OSIRIS Neural или резервную Qwen.",
+                            false
+                        )
+                    } else {
+                        savedMessages.forEach { message ->
+                            addMessage(
+                                message.content,
+                                message.role == ChatMessage.ROLE_USER,
+                                persist = false
+                            )
+                        }
+                    }
+                    historyReady = true
+                    binding.sendButton.isEnabled = true
+                    binding.csvButton.isEnabled = true
+                    binding.voiceButton.isEnabled = true
+                    binding.statusText.text = if (nativeLoaded) {
+                        "OSIRIS • JNI подключён"
+                    } else {
+                        "OSIRIS • Ошибка JNI"
+                    }
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            historyReady = true
+            binding.sendButton.isEnabled = true
+            binding.csvButton.isEnabled = true
+            binding.voiceButton.isEnabled = true
+            addMessage("Не удалось запустить загрузку истории чата.", false, persist = false)
         }
     }
 
@@ -254,7 +293,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun startSpeechRecognition() {
-        if (closing || loading || generating) return
+        if (closing || loading || generating || !historyReady) return
 
         if (tts?.isSpeaking == true) {
             tts?.stop()
@@ -292,6 +331,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun submitMessage(message: String) {
         if (message.isBlank() || closing) return
+        if (!historyReady) {
+            showToast("История чата ещё загружается. Подождите немного.")
+            return
+        }
 
         val chatInput = try {
             AndroidCoreGateway.readChatRequest(
@@ -1123,13 +1166,20 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val currentBinding = _binding ?: return
 
         if (persist && message.isNotBlank()) {
-            chatHistoryStore.append(
-                ChatMessage(
-                    role = if (fromUser) ChatMessage.ROLE_USER else ChatMessage.ROLE_ASSISTANT,
-                    content = message,
-                    createdAt = System.currentTimeMillis()
-                )
+            val entry = ChatMessage(
+                role = if (fromUser) ChatMessage.ROLE_USER else ChatMessage.ROLE_ASSISTANT,
+                content = message,
+                createdAt = System.currentTimeMillis()
             )
+            // Queue history serialization on the same ordered executor as model
+            // work: the user's turn is persisted before its response reads context.
+            try {
+                executor.execute { chatHistoryStore.append(entry) }
+            } catch (_: RejectedExecutionException) {
+                if (!closing) {
+                    showToast("История чата не сохранена: фоновая очередь недоступна.")
+                }
+            }
         }
 
         val textView = TextView(this).apply {
