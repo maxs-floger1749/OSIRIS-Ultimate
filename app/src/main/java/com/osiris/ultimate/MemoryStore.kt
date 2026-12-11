@@ -78,9 +78,9 @@ class MemoryManager(context: Context) {
             return
         }
 
-        // Import only when the Room table is empty. If a prior import completed
-        // but preference cleanup was interrupted, this prevents duplicates.
-        if (dao.getAll().isEmpty()) {
+        // Merge legacy records idempotently. This also handles a partially completed
+        // migration where Room already contains facts created by a newer app build.
+        {
             val imported = runCatching {
                 val array = JSONArray(serialized)
                 val start = maxOf(0, array.length() - MAX_FACTS)
@@ -97,7 +97,18 @@ class MemoryManager(context: Context) {
                 }
             }.getOrElse { emptyList() }
             database.runInTransaction {
-                imported.forEach(dao::insert)
+                imported.forEach { legacyFact ->
+                    val existing = dao.findByText(legacyFact.text)
+                    if (existing == null) {
+                        dao.insert(legacyFact)
+                    } else if (legacyFact.updatedAt > existing.updatedAt) {
+                        dao.insert(existing.copy(
+                            text = legacyFact.text,
+                            createdAt = minOf(existing.createdAt, legacyFact.createdAt),
+                            updatedAt = legacyFact.updatedAt
+                        ))
+                    }
+                }
             }
         }
         check(legacyPreferences.edit().remove(LEGACY_KEY_FACTS).commit()) {
