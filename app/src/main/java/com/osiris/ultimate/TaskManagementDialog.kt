@@ -3,12 +3,15 @@ package com.osiris.ultimate
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import java.text.DateFormat
+import java.util.Date
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -119,13 +122,159 @@ internal class TaskManagementDialog(private val context: Context) {
         dialog.show()
     }
 
+    /**
+     * Render the cached list item immediately, then refresh its detail snapshot
+     * from disk on a dialog-scoped executor. All view changes stay on main.
+     */
     private fun showDetails(task: BackgroundTaskStore.Task) {
-        val current = runCatching { store.get(task.id) }.getOrNull() ?: run {
-            showList()
-            return
+        val handler = Handler(Looper.getMainLooper())
+        val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "osiris-task-details").apply { isDaemon = true }
         }
-        val updated = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(current.updatedAtMillis))
-        val body = buildString {
+        val dismissed = AtomicBoolean(false)
+        val scroll = ScrollView(context)
+        val text = TextView(context).apply {
+            text = "Загрузка подробностей задачи…"
+            textSize = 14f
+            setTextColor(0xFFECECEC.toInt())
+            setPadding(40, 24, 40, 24)
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        scroll.addView(text)
+
+        val builder = AlertDialog.Builder(context)
+            .setTitle(task.title)
+            .setView(scroll)
+            .setNegativeButton("Назад", null)
+            .setPositiveButton(" ", null)
+            .setNeutralButton(" ", null)
+
+        val dialog = builder.create()
+        dialog.setOnDismissListener {
+            dismissed.set(true)
+            // Do not interrupt a file read while the dialog is being dismissed.
+            ioExecutor.shutdown()
+        }
+        dialog.setOnShowListener {
+            val positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            val neutral = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+            positive.visibility = View.GONE
+            neutral.visibility = View.GONE
+            try {
+                ioExecutor.execute {
+                    val result = runCatching { store.get(task.id) }
+                    handler.post {
+                        if (dismissed.get() || !dialog.isShowing) return@post
+                        result.onSuccess { current ->
+                            if (current == null) {
+                                text.text = "Задача больше не найдена. Вернитесь к списку и обновите его."
+                            } else {
+                                dialog.setTitle(current.title)
+                                text.text = formatDetails(current)
+                                val canPause = current.status == BackgroundTaskStore.Status.QUEUED ||
+                                    current.status == BackgroundTaskStore.Status.RUNNING
+                                val canResume = current.status == BackgroundTaskStore.Status.PAUSED ||
+                                    current.status == BackgroundTaskStore.Status.FAILED
+                                val canCancel = canPause || canResume
+                                val canDelete = current.status == BackgroundTaskStore.Status.CANCELLED ||
+                                    current.status == BackgroundTaskStore.Status.COMPLETED ||
+                                    current.status == BackgroundTaskStore.Status.FAILED
+
+                                if (canPause || canResume) {
+                                    positive.text = if (canPause) "Пауза" else "Продолжить"
+                                    positive.visibility = View.VISIBLE
+                                    positive.setOnClickListener {
+                                        positive.isEnabled = false
+                                        neutral.isEnabled = false
+                                        dialog.dismiss()
+                                        runActionAsync(task.id) {
+                                            if (canPause) scheduler.pause(task.id)
+                                            else scheduler.resume(task.id, requiresNetwork = true)
+                                        }
+                                    }
+                                }
+                                if (canCancel) {
+                                    neutral.text = "Отменить"
+                                    neutral.visibility = View.VISIBLE
+                                    neutral.setOnClickListener {
+                                        positive.isEnabled = false
+                                        neutral.isEnabled = false
+                                        dialog.dismiss()
+                                        runActionAsync(task.id) { scheduler.cancel(task.id) }
+                                    }
+                                } else if (canDelete) {
+                                    neutral.text = "Удалить"
+                                    neutral.visibility = View.VISIBLE
+                                    neutral.setOnClickListener {
+                                        AlertDialog.Builder(context)
+                                            .setTitle("Удалить задачу?")
+                                            .setMessage("Будет удалена сохранённая карточка задачи и её результат.")
+                                            .setNegativeButton("Отмена", null)
+                                            .setPositiveButton("Удалить") { _, _ ->
+                                                dialog.dismiss()
+                                                runActionAsync(task.id) {
+                                                    check(store.deleteTerminal(task.id)) {
+                                                        "Удалять можно только терминальные задачи."
+                                                    }
+                                                }
+                                            }
+                                            .show()
+                                    }
+                                }
+                            }
+                        }.onFailure { error ->
+                            text.text = "Не удалось загрузить подробности: ${error.message ?: "неизвестная ошибка"}"
+                        }
+                    }
+                }
+            } catch (_: RejectedExecutionException) {
+                text.text = "Не удалось запустить загрузку подробностей."
+            }
+        }
+        dialog.show()
+    }
+
+    /**
+     * Scheduler transitions and task-store writes are synchronous APIs, so
+     * never invoke them from a dialog button's main-thread callback.
+     */
+    private fun runActionAsync(taskId: String, action: () -> Unit) {
+        val handler = Handler(Looper.getMainLooper())
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "osiris-task-action").apply { isDaemon = true }
+        }
+        try {
+            executor.execute {
+                val result = runCatching(action)
+                executor.shutdown()
+                handler.post {
+                    if (result.isSuccess) {
+                        showList()
+                    } else {
+                        AlertDialog.Builder(context)
+                            .setTitle("Не удалось изменить задачу")
+                            .setMessage(result.exceptionOrNull()?.message ?: "Неизвестная ошибка")
+                            .setPositiveButton("ОК") { _, _ -> showList() }
+                            .show()
+                    }
+                }
+            }
+        } catch (error: RejectedExecutionException) {
+            executor.shutdownNow()
+            AlertDialog.Builder(context)
+                .setTitle("Не удалось изменить задачу")
+                .setMessage(error.message ?: "Не удалось запустить фоновую операцию.")
+                .setPositiveButton("ОК", null)
+                .show()
+        }
+    }
+
+    private fun formatDetails(current: BackgroundTaskStore.Task): String {
+        val updated = DateFormat.getDateTimeInstance().format(Date(current.updatedAtMillis))
+        return buildString {
             append("ID: ${current.id}\n")
             append("Статус: ${statusLabel(current.status)}\n")
             append("Прогресс: ${current.progress}%\n")
@@ -137,74 +286,6 @@ internal class TaskManagementDialog(private val context: Context) {
             append("Результат:\n")
             append(current.output.ifBlank { "Результат пока не сохранён." })
         }
-        val scroll = ScrollView(context)
-        val text = TextView(context).apply {
-            this.text = body
-            textSize = 14f
-            setTextColor(0xFFECECEC.toInt())
-            setPadding(40, 24, 40, 24)
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        }
-        scroll.addView(text)
-        val status = current.status
-        val canPause = status == BackgroundTaskStore.Status.QUEUED || status == BackgroundTaskStore.Status.RUNNING
-        val canResume = status == BackgroundTaskStore.Status.PAUSED || status == BackgroundTaskStore.Status.FAILED
-        val canCancel = canPause || canResume
-        val canDelete = status == BackgroundTaskStore.Status.CANCELLED ||
-            status == BackgroundTaskStore.Status.COMPLETED ||
-            status == BackgroundTaskStore.Status.FAILED
-
-        val builder = AlertDialog.Builder(context)
-            .setTitle(current.title)
-            .setView(scroll)
-            .setNegativeButton("Назад", null)
-        if (canPause || canResume) {
-            builder.setPositiveButton(if (canPause) "Пауза" else "Продолжить") { _, _ ->
-                runAction(current.id) {
-                    if (canPause) scheduler.pause(current.id)
-                    else scheduler.resume(current.id, requiresNetwork = true)
-                }
-            }
-        }
-        if (canCancel) {
-            builder.setNeutralButton("Отменить") { _, _ ->
-                runAction(current.id) { scheduler.cancel(current.id) }
-            }
-        } else if (canDelete) {
-            builder.setNeutralButton("Удалить") { _, _ ->
-                AlertDialog.Builder(context)
-                    .setTitle("Удалить задачу?")
-                    .setMessage("Будет удалена сохранённая карточка задачи и её результат.")
-                    .setNegativeButton("Отмена", null)
-                    .setPositiveButton("Удалить") { _, _ ->
-                        runAction(current.id) {
-                            check(store.deleteTerminal(current.id)) { "Удалять можно только терминальные задачи." }
-                        }
-                    }
-                    .show()
-            }
-        }
-        builder.show()
-    }
-
-    private fun runAction(taskId: String, action: () -> Unit) {
-        val result = runCatching(action)
-        if (result.isFailure) {
-            AlertDialog.Builder(context)
-                .setTitle("Не удалось изменить задачу")
-                .setMessage(result.exceptionOrNull()?.message ?: "Неизвестная ошибка")
-                .setPositiveButton("ОК") { _, _ -> showDetailsIfPresent(taskId) }
-                .show()
-        } else {
-            showList()
-        }
-    }
-
-    private fun showDetailsIfPresent(taskId: String) {
-        store.get(taskId)?.let(::showDetails) ?: showList()
     }
 
     private fun statusLabel(status: BackgroundTaskStore.Status): String = when (status) {

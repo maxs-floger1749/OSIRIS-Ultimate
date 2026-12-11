@@ -38,6 +38,7 @@ import java.io.FileOutputStream
 import java.io.ByteArrayOutputStream
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
@@ -45,6 +46,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private val binding get() = checkNotNull(_binding)
 
     private val executor = Executors.newSingleThreadExecutor()
+    private val taskExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "osiris-task-commands").apply { isDaemon = true }
+    }
     private lateinit var chatHistoryStore: ChatHistoryStore
     private lateinit var memoryStore: MemoryStore
     private lateinit var coreDispatcher: AndroidCoreDispatcher
@@ -354,121 +358,149 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             scheduler.enqueue(taskId, requiresNetwork = true)
         }
     }
+    /**
+     * Task-store JSON I/O and scheduler state transitions are synchronous, so
+     * chat task commands are executed away from the main thread. Permission
+     * prompts and chat rendering are returned to the UI thread.
+     */
     private fun handleBackgroundTaskCommand(message: String): Boolean {
         val command = BackgroundTaskCommandResolver.resolve(message) ?: return false
         val app = application as OsirisApplication
-        val store = app.taskStore
-        val scheduler = BackgroundTaskScheduler(app)
-        when (command) {
-            is BackgroundTaskCommand.Research -> {
-                try {
-                    val task = store.create(
-                        title = "Исследование: ${command.query.take(120)}",
-                        goal = command.query,
-                        permissionScope = "Только чтение общедоступных статей русской Wikipedia; без входа в аккаунты и без изменения внешних данных."
-                    )
-                    enqueueResearchTask(task.id, scheduler)
-                    addMessage("Исследование поставлено в фоновую очередь. ID: ${task.id.take(8)}. Проверить состояние: «задачи». Результаты будут сохранены в карточке задачи.", false)
-                } catch (error: Exception) {
-                    addMessage("Не удалось создать исследование: ${error.message}", false)
-                }
-            }
-            BackgroundTaskCommand.ListTasks -> {
-                val tasks = try { store.list() } catch (error: Exception) {
-                    addMessage("Не удалось прочитать список задач: ${error.message}", false)
-                    return true
-                }
-                if (tasks.isEmpty()) {
-                    addMessage("Список фоновых задач пуст. Для запуска исследования: «исследуй: тема».", false)
-                } else {
-                    val report = tasks.take(20).joinToString("\n\n") { task ->
-                        val output = task.output.takeIf { it.isNotBlank() }?.let { "\nРезультат: ${it.take(900)}" }.orEmpty()
-                        "${task.id.take(8)} • ${taskStatusLabel(task.status)} • ${task.progress}%\n${task.title}\nЭтап: ${task.currentStep.ifBlank { "ожидает выполнения" }}$output"
+        try {
+            taskExecutor.execute {
+                if (command is BackgroundTaskCommand.Research) {
+                    val created = runCatching {
+                        app.taskStore.create(
+                            title = "Исследование: ${command.query.take(120)}",
+                            goal = command.query,
+                            permissionScope = "Только чтение общедоступных статей русской Wikipedia; без входа в аккаунты и без изменения внешних данных."
+                        )
                     }
-                    addMessage("Фоновые задачи (последние 20):\n\n$report", false)
-                }
-            }
-            is BackgroundTaskCommand.Details -> {
-                val matches = try {
-                    store.list().filter { it.id.startsWith(command.idPrefix, ignoreCase = true) }
-                } catch (error: Exception) {
-                    addMessage("Не удалось прочитать задачу: ${error.message}", false)
-                    emptyList()
-                }
-                when (matches.size) {
-                    0 -> addMessage("Задача с таким ID не найдена.", false)
-                    1 -> {
-                        val task = matches.single()
-                        val updated = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(task.updatedAtMillis))
-                        val report = buildString {
-                            append("Задача ${task.id}\n")
-                            append("Название: ${task.title}\n")
-                            append("Статус: ${taskStatusLabel(task.status)} • ${task.progress}%\n")
-                            append("Цель: ${task.goal}\n")
-                            append("Разрешения: ${task.permissionScope}\n")
-                            append("Этап: ${task.currentStep.ifBlank { "не указан" }}\n")
-                            append("Повторные попытки: ${task.retryCount}\n")
-                            append("Обновлена: $updated\n")
-                            append("\nПолный результат:\n")
-                            append(task.output.ifBlank { "Результат пока не сохранён." })
+                    mainHandler.post {
+                        if (_binding == null || closing) return@post
+                        created.onSuccess { task ->
+                            enqueueResearchTask(task.id, BackgroundTaskScheduler(app))
+                            addMessage(
+                                "Исследование поставлено в фоновую очередь. ID: ${task.id.take(8)}. Проверить состояние: «задачи». Результаты будут сохранены в карточке задачи.",
+                                false
+                            )
+                        }.onFailure { error ->
+                            addMessage("Не удалось создать исследование: ${error.message ?: "неизвестная ошибка"}", false)
                         }
-                        addMessage(report, false)
                     }
-                    else -> addMessage("Префикс ID неоднозначен. Укажите больше символов.", false)
+                    return@execute
                 }
-            }
-            BackgroundTaskCommand.Help -> addMessage(
-                "Команды OSIRIS:\n" +
-                    "• исследуй: тема — запустить исследование в русской Wikipedia\n" +
-                    "• задачи — список фоновых задач\n" +
-                    "• покажи задачу ID — полный результат и параметры задачи\n" +
-                    "• пауза задача ID / продолжи задачу ID\n" +
-                    "• отмени задачу ID / удали задачу ID (только завершённую)\n" +
-                    "• память / запомни: факт / забудь: факт\n" +
-                    "• анализ CSV — кнопка файла рядом с полем ввода\n" +
-                    "• голосовой ввод — кнопка микрофона\n" +
-                    "• /github connect — защищённо подключить токен; /github status; /github disconnect\n" +
-                    "• /github repos — список репозиториев\n" +
-                    "• /github tree owner/repo [ветка] — дерево файлов\n" +
-                    "• /github file owner/repo/путь — чтение файла\n\n" +
-"Фоновое исследование использует русскую Wikipedia и библиографический каталог Crossref. Автономное изменение кода и запись в GitHub пока не подключены.",
-                false
-            )
-            is BackgroundTaskCommand.Pause, is BackgroundTaskCommand.Resume, is BackgroundTaskCommand.Cancel, is BackgroundTaskCommand.Delete -> {
-                val idPrefix = when (command) {
-                    is BackgroundTaskCommand.Pause -> command.idPrefix
-                    is BackgroundTaskCommand.Resume -> command.idPrefix
-                    is BackgroundTaskCommand.Cancel -> command.idPrefix
-                    is BackgroundTaskCommand.Delete -> command.idPrefix
-                    else -> return true
-                }
-                val matches = try { store.list().filter { it.id.startsWith(idPrefix, ignoreCase = true) } } catch (error: Exception) {
-                    addMessage("Не удалось найти задачу: ${error.message}", false)
-                    return true
-                }
-                if (matches.size != 1) {
-                    addMessage(if (matches.isEmpty()) "Задача с таким ID не найдена." else "Префикс ID неоднозначен. Укажите больше символов.", false)
-                    return true
-                }
-                val task = matches.single()
-                try {
+
+                val response = runCatching {
+                    val store = app.taskStore
+                    val scheduler = BackgroundTaskScheduler(app)
                     when (command) {
-                        is BackgroundTaskCommand.Pause -> scheduler.pause(task.id)
-                        is BackgroundTaskCommand.Resume -> scheduler.resume(task.id, requiresNetwork = true)
-                        is BackgroundTaskCommand.Cancel -> scheduler.cancel(task.id)
-                        is BackgroundTaskCommand.Delete -> {
-                            if (!store.deleteTerminal(task.id)) {
-                                throw IllegalStateException("Удалять можно только завершённые, отменённые или завершившиеся ошибкой задачи.")
+                        BackgroundTaskCommand.ListTasks -> {
+                            val tasks = store.list()
+                            if (tasks.isEmpty()) {
+                                "Список фоновых задач пуст. Для запуска исследования: «исследуй: тема»."
+                            } else {
+                                val report = tasks.take(20).joinToString("\n\n") { task ->
+                                    val output = task.output.takeIf { it.isNotBlank() }
+                                        ?.let { "\nРезультат: ${it.take(900)}" }.orEmpty()
+                                    "${task.id.take(8)} • ${taskStatusLabel(task.status)} • ${task.progress}%\n" +
+                                        "${task.title}\nЭтап: ${task.currentStep.ifBlank { "ожидает выполнения" }}$output"
+                                }
+                                "Фоновые задачи (последние 20):\n\n$report"
                             }
                         }
-                        else -> Unit
+                        is BackgroundTaskCommand.Details -> {
+                            val matches = store.list().filter {
+                                it.id.startsWith(command.idPrefix, ignoreCase = true)
+                            }
+                            when (matches.size) {
+                                0 -> "Задача с таким ID не найдена."
+                                1 -> {
+                                    val task = matches.single()
+                                    val updated = java.text.DateFormat.getDateTimeInstance()
+                                        .format(java.util.Date(task.updatedAtMillis))
+                                    buildString {
+                                        append("Задача ${task.id}\n")
+                                        append("Название: ${task.title}\n")
+                                        append("Статус: ${taskStatusLabel(task.status)} • ${task.progress}%\n")
+                                        append("Цель: ${task.goal}\n")
+                                        append("Разрешения: ${task.permissionScope}\n")
+                                        append("Этап: ${task.currentStep.ifBlank { "не указан" }}\n")
+                                        append("Повторные попытки: ${task.retryCount}\n")
+                                        append("Обновлена: $updated\n\n")
+                                        append("Полный результат:\n")
+                                        append(task.output.ifBlank { "Результат пока не сохранён." })
+                                    }
+                                }
+                                else -> "Префикс ID неоднозначен. Укажите больше символов."
+                            }
+                        }
+                        is BackgroundTaskCommand.Pause,
+                        is BackgroundTaskCommand.Resume,
+                        is BackgroundTaskCommand.Cancel,
+                        is BackgroundTaskCommand.Delete -> {
+                            val idPrefix = when (command) {
+                                is BackgroundTaskCommand.Pause -> command.idPrefix
+                                is BackgroundTaskCommand.Resume -> command.idPrefix
+                                is BackgroundTaskCommand.Cancel -> command.idPrefix
+                                is BackgroundTaskCommand.Delete -> command.idPrefix
+                                else -> error("Unsupported task command.")
+                            }
+                            val matches = store.list().filter {
+                                it.id.startsWith(idPrefix, ignoreCase = true)
+                            }
+                            if (matches.size != 1) {
+                                if (matches.isEmpty()) "Задача с таким ID не найдена."
+                                else "Префикс ID неоднозначен. Укажите больше символов."
+                            } else {
+                                val task = matches.single()
+                                when (command) {
+                                    is BackgroundTaskCommand.Pause -> scheduler.pause(task.id)
+                                    is BackgroundTaskCommand.Resume -> scheduler.resume(task.id, requiresNetwork = true)
+                                    is BackgroundTaskCommand.Cancel -> scheduler.cancel(task.id)
+                                    is BackgroundTaskCommand.Delete -> {
+                                        check(store.deleteTerminal(task.id)) {
+                                            "Удалять можно только завершённые, отменённые или завершившиеся ошибкой задачи."
+                                        }
+                                    }
+                                    else -> Unit
+                                }
+                                val updated = if (command is BackgroundTaskCommand.Delete) null else store.get(task.id)
+                                if (command is BackgroundTaskCommand.Delete) {
+                                    "Задача ${task.id.take(8)} удалена."
+                                } else {
+                                    "Задача ${task.id.take(8)}: ${updated?.let { taskStatusLabel(it.status) } ?: "состояние неизвестно"}."
+                                }
+                            }
+                        }
+                        BackgroundTaskCommand.Help -> {
+                            "Команды OSIRIS:\n" +
+                                "• исследуй: тема — запустить исследование в русской Wikipedia\n" +
+                                "• задачи — список фоновых задач\n" +
+                                "• покажи задачу ID — полный результат и параметры задачи\n" +
+                                "• пауза задача ID / продолжи задача ID\n" +
+                                "• отмени задачу ID / удали задачу ID (только завершённую)\n" +
+                                "• память / запомни: факт / забудь: факт\n" +
+                                "• анализ CSV — кнопка файла рядом с полем ввода\n" +
+                                "• голосовой ввод — кнопка микрофона\n" +
+                                "• /github connect — защищённо подключить токен; /github status; /github disconnect\n" +
+                                "• /github repos — список репозиториев\n" +
+                                "• /github tree owner/repo [ветка] — дерево файлов\n" +
+                                "• /github file owner/repo/путь — чтение файла\n\n" +
+                                "Фоновое исследование использует русскую Wikipedia и библиографический каталог Crossref. Автономное изменение кода и запись в GitHub пока не подключены."
+                        }
+                        is BackgroundTaskCommand.Research -> error("Research command should be handled separately.")
                     }
-                    val updated = store.get(task.id)
-                    addMessage(if (command is BackgroundTaskCommand.Delete) "Задача ${task.id.take(8)} удалена." else "Задача ${task.id.take(8)}: ${updated?.let { taskStatusLabel(it.status) } ?: "состояние неизвестно"}.", false)
-                } catch (error: Exception) {
-                    addMessage("Не удалось изменить задачу: ${error.message}", false)
+                }.getOrElse { error ->
+                    "Не удалось выполнить команду задачи: ${error.message ?: "неизвестная ошибка"}"
+                }
+
+                mainHandler.post {
+                    if (_binding != null && !closing) addMessage(response, false)
                 }
             }
+        } catch (_: RejectedExecutionException) {
+            addMessage("OSIRIS закрывается и больше не принимает команды задач.", false)
         }
         return true
     }
@@ -1129,6 +1161,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         executor.shutdown()
+        taskExecutor.shutdown()
         _binding = null
 
         super.onDestroy()
