@@ -10,8 +10,9 @@ import org.junit.Test
 import java.net.InetAddress
 
 class SafeWebPageFetcherTest {
-    private val fetcher = SafeWebPageFetcher(Dns { hostname ->
-        listOf(InetAddress.getByName(hostname))
+    private val fetcher = SafeWebPageFetcher(object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> =
+            listOf(InetAddress.getByName(hostname))
     })
 
     @Test
@@ -102,7 +103,10 @@ class SafeWebPageFetcherTest {
 
     @Test
     fun rejectsPrivateDnsAnswers() {
-        val privateDns = Dns { listOf(InetAddress.getByName("192.168.1.2")) }
+        val privateDns = object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> =
+                listOf(InetAddress.getByName("192.168.1.2"))
+        }
         val answers = privateDns.lookup("example.com")
         assertFalse(SafeWebPageFetcher.isPublicAddress(answers.single()))
         assertTrue(runCatching { SafeWebPageFetcher.validateDnsAnswers(answers) }.isFailure)

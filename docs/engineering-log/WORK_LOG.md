@@ -225,3 +225,16 @@ Only these failures/fixes are documented as verified from the repository history
 - Verification: source anchor confirms the incorrect overload was replaced. New push/PR Android CI runs must validate compile, tests, lint, APK build, native runtime packaging and emulator smoke tests. The failing commit's Android CI is explicitly recorded as failed; no success is claimed.
 - Regression guard: distinguish ByteArray.toString(Charset) from ByteArrayOutputStream.toString(String); run Android compilation after introducing byte decoding code.
 - Files: app/src/main/java/com/osiris/ultimate/SafeWebPageFetcher.kt, docs/engineering-log/WORK_LOG.md.
+
+
+
+### 2026-12-12 — Correct OkHttp DNS test doubles after Android CI failure
+
+- Pre-work check: reread the engineering log, verified branch head `4c1b7a95a7ce8e7eaea00f24d7daf9c23424e584`, checked both Android workflow runs for that exact commit, and inspected the failing test and production fetcher.
+- CI evidence: push run `48884186151` and PR run `48884207829` both failed at `:app:compileDebugUnitTestKotlin`. Kotlin reported that `okhttp3.Dns` is an interface without constructors at test lines 13 and 105, followed by type-inference and unresolved `lookup` errors.
+- Root cause: tests used Kotlin SAM-constructor syntax (`Dns { ... }`) for OkHttp's ordinary interface; it is not a Kotlin `fun interface`.
+- Fix: replace both lambda constructions with explicit `object : Dns` implementations overriding `lookup(hostname: String)`.
+- Files: `app/src/test/java/com/osiris/ultimate/SafeWebPageFetcherTest.kt`, `docs/engineering-log/WORK_LOG.md`.
+- Verification: patch anchors confirmed both invalid constructions were replaced. No local Gradle/Android SDK execution is available here; a new Android CI run is required. The previous two Android runs remain recorded as failures; no success is claimed.
+- Regression guard: implement OkHttp `Dns` test doubles as anonymous objects unless the library type is explicitly declared as a Kotlin `fun interface`.
+- Next: wait for Android unit-test compilation and then complete the planned chat URL-linkification change only after this baseline is green.
