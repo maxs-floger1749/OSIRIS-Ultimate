@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "request_id": "fixture-response-ok-001",
+  "status": "ok",
+  "result": {
+    "text": "Готово",
+    "items": [
+      1,
+      2
+    ]
+  }
+}

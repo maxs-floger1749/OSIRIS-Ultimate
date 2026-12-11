@@ -36,6 +36,25 @@
         app:layout_constraintStart_toStartOf="parent"
         android:layout_marginStart="18dp"/>
 
+    <TextView
+        android:id="@+id/tasksButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:layout_marginEnd="18dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
+        android:text="ФОНОВЫЕ ЗАДАЧИ"
+        android:textColor="#9FC5FF"
+        android:textSize="12sp"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        app:layout_constraintTop_toBottomOf="@id/appbar"
+        app:layout_constraintEnd_toEndOf="parent"/>
+
     <ScrollView
         android:id="@+id/chatScroll"
         android:layout_width="0dp"
@@ -53,14 +72,6 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:padding="16dp"
-                android:background="#191920"
-                android:text="OSIRIS: Система активна. Готов к работе."
-                android:textColor="#FFFFFF"
-                android:textSize="16sp"/>
         </LinearLayout>
     </ScrollView>
 
@@ -89,6 +100,16 @@
             android:inputType="text"/>
 
         <ImageButton
+            android:id="@+id/csvButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="6dp"
+            android:src="@android:drawable/ic_menu_upload"
+            android:contentDescription="Анализ CSV"
+            android:backgroundTint="#253D70"
+            app:tint="#FFFFFF"/>
+
+        <ImageButton
             android:id="@+id/voiceButton"
             android:layout_width="48dp"
             android:layout_height="48dp"
@@ -96,7 +117,7 @@
             android:src="@android:drawable/ic_btn_speak_now"
             android:contentDescription="Голосовой ввод"
             android:backgroundTint="#252530"
-            android:tint="#FFFFFF"/>
+            app:tint="#FFFFFF"/>
 
         <ImageButton
             android:id="@+id/sendButton"
@@ -106,7 +127,7 @@
             android:src="@android:drawable/ic_menu_send"
             android:contentDescription="Отправить"
             android:backgroundTint="#253D70"
-            android:tint="#FFFFFF"/>
+            app:tint="#FFFFFF"/>
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

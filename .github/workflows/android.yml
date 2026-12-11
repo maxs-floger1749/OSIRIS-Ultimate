@@ -4,10 +4,17 @@ on:
   push:
     branches:
       - main
+      - architecture/multiplatform-foundation
   pull_request:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      package_apk:
+        description: 'Build an APK only after implementation, audit, and source tests are complete'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,10 +24,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Build debug APK
+  verify:
+    name: Verify Android source and runtime
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - name: Checkout source
@@ -60,13 +67,71 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Run Android unit tests
+        run: bash ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
+
+      - name: Run Android lint
+        run: bash ./gradlew --no-daemon --stacktrace :app:lintDebug
+
+      # APK packaging is opt-in; normal pushes run source checks and emulator smoke tests only.
       - name: Build OSIRIS debug APK
+        if: github.event_name == 'workflow_dispatch' && inputs.package_apk == true
         run: bash ./gradlew --no-daemon --stacktrace :app:assembleDebug
 
+      - name: Verify packaged native runtime
+        if: github.event_name == 'workflow_dispatch' && inputs.package_apk == true
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          echo "Verifying APK: $APK"
+          unzip -l "$APK" > apk-files.txt
+          for library in \
+            libc++_shared.so \
+            libggml-base.so \
+            libggml-cpu.so \
+            libggml.so \
+            libllama-common.so \
+            libllama.so \
+            libosiris_jni.so; do
+            if ! grep -Fq "lib/arm64-v8a/$library" apk-files.txt; then
+              echo "::error::Missing arm64-v8a native library: $library"
+              exit 1
+            fi
+          done
+          if grep -Eq 'lib/(armeabi-v7a|x86|x86_64)/' apk-files.txt; then
+            echo "::error::Unexpected ABI packaged without a matching native runtime"
+            exit 1
+          fi
+          echo "All required arm64-v8a native libraries are packaged."
+
       - name: Upload debug APK
+        if: github.event_name == 'workflow_dispatch' && inputs.package_apk == true
         uses: actions/upload-artifact@v4
         with:
           name: OSIRIS-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Run Android emulator smoke tests
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub-hosted Linux runners may not expose KVM; opt in to emulator TCG fallback.
+          ANDROID_I_WANT_MY_TCG: 'yes'
+        with:
+          api-level: 35
+          target: aosp_atd
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          # Let the action avoid extra ADB settings writes; these intermittently fail
+          # with Broken pipe on slow TCG emulators immediately after boot.
+          disable-animations: false
+          script: |
+            set -euo pipefail
+            adb wait-for-device
+            adb shell wm dismiss-keyguard || true
+            bash ./gradlew --no-daemon --stacktrace -Posiris.ciNoNative=true :app:connectedDebugAndroidTest

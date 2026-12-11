@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0",
+  "request_id": "fixture-response-invalid-001",
+  "status": "ok",
+  "result": "done",
+  "error": {
+    "code": "E",
+    "message": "bad"
+  }
+}

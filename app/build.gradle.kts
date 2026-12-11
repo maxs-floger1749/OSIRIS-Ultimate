@@ -1,4 +1,3 @@
-
 import java.util.Properties
 import java.io.FileInputStream
 
@@ -30,6 +29,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     compileOptions {
@@ -40,6 +40,9 @@ android {
     buildFeatures {
         viewBinding = true
     }
+
+    // Consume the same versioned protocol fixtures as the Python reference core.
+    sourceSets.getByName("test").resources.srcDir("../shared/contracts/v1/fixtures")
 
     signingConfigs {
         if (hasValidSigningProps) {
@@ -76,6 +79,12 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            // Host-side emulator tests run on x86_64. The production APK keeps
+            // the ARM64 runtime; CI smoke builds omit native libraries because
+            // MainActivity already degrades safely when JNI is unavailable.
+            if (providers.gradleProperty("osiris.ciNoNative").orNull == "true") {
+                excludes += "**/*.so"
+            }
         }
 
         resources {
@@ -119,6 +128,16 @@ dependencies {
     implementation(libs.androidx.activity.ktx)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.jsoup:jsoup:1.18.3")
 
     testImplementation(libs.junit)
+    // Android framework org.json methods are stubs in local JVM tests.
+    testImplementation("org.json:json:20240303")
+
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
+    androidTestImplementation("androidx.work:work-testing:2.10.1")
 }
