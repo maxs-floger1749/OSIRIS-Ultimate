@@ -1,0 +1,9 @@
+{
+  "schema_version": "1.0",
+  "request_id": "fixture-response-error-001",
+  "status": "error",
+  "error": {
+    "code": "MODEL_MISSING",
+    "message": "Модель не загружена"
+  }
+}

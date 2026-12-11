@@ -93,3 +93,15 @@ Only these failures/fixes are documented as verified from the repository history
 - Errors encountered: first patch attempt used the prepared (not-yet-committed) source as though it were already on the branch and correctly aborted without changing repository state; the patch was reapplied against the actual branch source.
 - Regression guard: never decrypt, write, or delete GitHub credentials/Keystore aliases from the main thread. Keep token strings out of chat history and logs. Do not let a dialog cancel during the explicit verification/save transaction.
 - Remaining risks: credential operations still share the app's single-thread executor with model and GitHub network work; long-running model inference can delay them, though it does not block the UI.
+
+
+### 2026-12-11 — Add shared response-envelope conformance fixtures
+
+- Pre-work check: reread the engineering log and inspected the v1 response JSON Schema, Kotlin `CoreProtocol.validateResponse`, Python protocol module, and both existing test suites. Kotlin already validated response envelopes; Python only constructed them, and shared fixtures covered requests but not responses.
+- Change prepared: add Python `validate_response` with Kotlin-equivalent success/error exclusivity, request-ID, error-shape, field, and size validation; export it; add shared success, structured-error, ambiguous-outcome, and malformed-error fixtures; consume those fixtures from both Kotlin and Python tests; update the roadmap.
+- Files: `shared/python/osiris_core/protocol.py`, `shared/python/osiris_core/__init__.py`, `shared/python/tests/test_protocol.py`, `app/src/test/java/com/osiris/ultimate/CoreProtocolTest.kt`, four response fixture JSON files, `docs/ANDROID_FIRST_ROADMAP.md`, `docs/engineering-log/WORK_LOG.md`.
+- Commit: pending the active Android CI run for `9415b75`; prepared blobs are not yet on the branch.
+- Verification: source-level insertion anchors passed. The Python and Android test commands have not yet been run against this prepared change; no test result is claimed.
+- Errors encountered: none during fixture/test preparation.
+- Regression guard: JSON `null` is a valid success result; do not treat it as a missing result. A response must contain exactly one outcome, and error objects must contain exactly `code` and `message`. Keep Kotlin and Python rules aligned.
+- Remaining risks: the schema workflow currently parses schema JSON but does not run a full JSON Schema validator; the executable contract tests cover the added fixtures, while complete schema-validator conformance remains open.

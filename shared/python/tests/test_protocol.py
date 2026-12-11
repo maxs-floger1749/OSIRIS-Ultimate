@@ -2,7 +2,7 @@ import json
 import unittest
 from pathlib import Path
 
-from osiris_core import ProtocolError, make_error, make_request, make_response, parse_request
+from osiris_core import ProtocolError, make_error, make_request, make_response, parse_request, validate_response
 
 
 class ProtocolTests(unittest.TestCase):
@@ -71,6 +71,27 @@ class ProtocolTests(unittest.TestCase):
         response = make_error("r1", "NOT_FOUND", "No such item")
         self.assertEqual(response["error"]["code"], "NOT_FOUND")
         self.assertEqual(response["status"], "error")
+
+    def test_shared_response_fixtures_are_accepted(self):
+        fixture_dir = (
+            Path(__file__).resolve().parents[2]
+            / "contracts" / "v1" / "fixtures"
+        )
+        success = json.loads((fixture_dir / "response-valid.json").read_text(encoding="utf-8"))
+        failure = json.loads((fixture_dir / "response-error.json").read_text(encoding="utf-8"))
+        self.assertEqual(validate_response(success)["status"], "ok")
+        self.assertEqual(validate_response(failure)["error"]["code"], "MODEL_MISSING")
+
+    def test_shared_invalid_response_fixtures_are_rejected(self):
+        fixture_dir = (
+            Path(__file__).resolve().parents[2]
+            / "contracts" / "v1" / "fixtures"
+        )
+        for name in ("response-invalid-ambiguous.json", "response-invalid-error.json"):
+            with self.subTest(fixture=name):
+                value = json.loads((fixture_dir / name).read_text(encoding="utf-8"))
+                with self.assertRaises(ProtocolError):
+                    validate_response(value)
 
     def test_response_requires_exactly_one_outcome(self):
         with self.assertRaises(ProtocolError):

@@ -101,3 +101,35 @@ def make_response(
 
 def make_error(request_id: str, code: str, message: str) -> dict[str, Any]:
     return make_response(request_id, error={"code": code, "message": message})
+
+
+def validate_response(value: Any) -> dict[str, Any]:
+    """Validate a v1 response envelope using the same rules as Android."""
+    response = _json_object(value, "response")
+    required = {"schema_version", "request_id", "status"}
+    missing = required.difference(response)
+    if missing:
+        raise ProtocolError(f"response is missing fields: {', '.join(sorted(missing))}")
+    if response["schema_version"] != SCHEMA_VERSION:
+        raise ProtocolError("unsupported schema_version")
+    request_id = response["request_id"]
+    if not isinstance(request_id, str) or not _TOKEN.fullmatch(request_id):
+        raise ProtocolError("request_id must be 1-128 safe identifier characters")
+    status = response["status"]
+    if status == "ok":
+        if set(response) != required | {"result"}:
+            raise ProtocolError("success response must contain only result")
+        return response
+    if status == "error":
+        if set(response) != required | {"error"}:
+            raise ProtocolError("error response must contain only error")
+        error = response["error"]
+        if not isinstance(error, dict) or set(error) != {"code", "message"}:
+            raise ProtocolError("error must contain only code and message")
+        code, message = error["code"], error["message"]
+        if not isinstance(code, str) or not 1 <= len(code) <= 64:
+            raise ProtocolError("error code must be 1-64 characters")
+        if not isinstance(message, str) or not 1 <= len(message) <= 512:
+            raise ProtocolError("error message must be 1-512 characters")
+        return response
+    raise ProtocolError("status must be ok or error")

@@ -97,6 +97,32 @@ class CoreProtocolTest {
     }
 
     @Test
+    fun acceptsTheSharedCrossPlatformResponseFixtures() {
+        val success = CoreProtocol.validateResponse(JSONObject(loadFixture("response-valid.json")))
+        assertEquals("ok", success.getString("status"))
+        assertEquals("fixture-response-ok-001", success.getString("request_id"))
+
+        val failure = CoreProtocol.validateResponse(JSONObject(loadFixture("response-error.json")))
+        assertEquals("error", failure.getString("status"))
+        assertEquals("MODEL_MISSING", failure.getJSONObject("error").getString("code"))
+    }
+
+    @Test
+    fun rejectsTheSharedInvalidResponseFixtures() {
+        listOf(
+            "response-invalid-ambiguous.json",
+            "response-invalid-error.json"
+        ).forEach { fixture ->
+            assertThrows(CoreProtocol.ProtocolException::class.java) {
+                CoreProtocol.validateResponse(JSONObject(loadFixture(fixture)))
+            }
+        }
+    }
+
+    private fun loadFixture(name: String): String =
+        javaClass.classLoader!!.getResource(name)!!.readText()
+
+    @Test
     fun rejectsAmbiguousAndMalformedResponses() {
         val ambiguous = JSONObject()
             .put("schema_version", "1.0")
