@@ -127,3 +127,14 @@ Only these failures/fixes are documented as verified from the repository history
 - Verification: source-level replacement checks passed. CI is rerun against the corrected commit; no compilation/test result is claimed yet.
 - Errors encountered: static review identified a potential Kotlin nullable-type compile issue before CI compilation; corrected proactively, not a confirmed CI failure.
 - Regression guard: keep DOI de-duplication null-safe and never surface non-HTTPS landing-page links.
+
+ 
+### 2026-12-12 — Require informed approval before sending research queries
+
+- Pre-work check: inspected the committed OpenAlex integration and traced the complete `BackgroundTaskCommand.Research` path in `MainActivity`. Found that research tasks were created and scheduled immediately, while the stored permission scope described only Wikipedia and did not disclose that the query is sent to public APIs.
+- Change: show a confirmation dialog before creating/scheduling a research task. The dialog names Wikipedia, Crossref, and OpenAlex, explains that the query is sent to those services, warns against secrets/personal/confidential data, and states that access is read-only. Cancellation creates no task. The persisted permission scope and command help now match the three sources. Corrected the OpenAlex source comment so it does not incorrectly claim that no user data is sent.
+- Files: `app/src/main/java/com/osiris/ultimate/MainActivity.kt`, `app/src/main/java/com/osiris/ultimate/OpenAlexResearchClient.kt`, `docs/ANDROID_FIRST_ROADMAP.md`, `docs/engineering-log/WORK_LOG.md`.
+- Verification: source-level anchor checks passed. Android CI will validate compilation, unit tests, lint, and emulator smoke tests; no result is claimed yet.
+- Errors encountered: code review found a consent/disclosure mismatch before this change; no user query was sent by this session.
+- Regression guard: never create or enqueue a research task before the user approves external query sharing. Keep stored permission scope and help text synchronized with the actual source list.
+- Remaining risks: public research APIs receive the query text. The current module still does not fetch arbitrary web pages or perform LLM synthesis.

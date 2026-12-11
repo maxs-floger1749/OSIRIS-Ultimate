@@ -8,7 +8,7 @@ import java.net.URL
 import java.net.URLEncoder
 import org.json.JSONObject
 
-/** Read-only scholarly discovery through OpenAlex; no API key or user data is sent. */
+/** Read-only scholarly discovery; the search query is sent to OpenAlex, but no API key is required. */
 internal class OpenAlexResearchClient(
     private val connectionFactory: (URL) -> HttpURLConnection = {
         it.openConnection() as HttpURLConnection

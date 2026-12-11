@@ -385,7 +385,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
 
-    /** Background research is restricted to public Wikipedia pages and explicit user commands. */
+    /** Background research uses public read-only APIs and requires explicit confirmation before sending a query. */
     private fun enqueueResearchTask(taskId: String, scheduler: BackgroundTaskScheduler) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -412,24 +412,21 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         try {
             taskExecutor.execute {
                 if (command is BackgroundTaskCommand.Research) {
-                    val created = runCatching {
-                        app.taskStore.create(
-                            title = "Исследование: ${command.query.take(120)}",
-                            goal = command.query,
-                            permissionScope = "Только чтение общедоступных статей русской Wikipedia; без входа в аккаунты и без изменения внешних данных."
-                        )
-                    }
                     mainHandler.post {
                         if (_binding == null || closing) return@post
-                        created.onSuccess { task ->
-                            enqueueResearchTask(task.id, BackgroundTaskScheduler(app))
-                            addMessage(
-                                "Исследование поставлено в фоновую очередь. ID: ${task.id.take(8)}. Проверить состояние: «задачи». Результаты будут сохранены в карточке задачи.",
-                                false
+                        AlertDialog.Builder(this)
+                            .setTitle("Передать поисковый запрос публичным сервисам?")
+                            .setMessage(
+                                "Для исследования текст запроса будет отправлен в Wikipedia, Crossref и OpenAlex. " +
+                                    "Эти внешние сервисы получат ваш запрос. Не включайте пароли, токены, личные " +
+                                    "или конфиденциальные данные. OSIRIS выполнит только чтение и не будет входить " +
+                                    "в аккаунты или изменять внешние данные."
                             )
-                        }.onFailure { error ->
-                            addMessage("Не удалось создать исследование: ${error.message ?: "неизвестная ошибка"}", false)
-                        }
+                            .setNegativeButton("Отмена", null)
+                            .setPositiveButton("Продолжить") { _, _ ->
+                                createResearchTask(command.query, app)
+                            }
+                            .show()
                     }
                     return@execute
                 }
@@ -530,7 +527,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                 "• /github repos — список репозиториев\n" +
                                 "• /github tree owner/repo [ветка] — дерево файлов\n" +
                                 "• /github file owner/repo/путь — чтение файла\n\n" +
-                                "Фоновое исследование использует русскую Wikipedia и библиографический каталог Crossref. Автономное изменение кода и запись в GitHub пока не подключены."
+                                "Фоновое исследование использует публичные API Wikipedia, Crossref и OpenAlex; перед отправкой запроса OSIRIS показывает подтверждение. Автономное изменение кода и запись в GitHub пока не подключены."
                         }
                         is BackgroundTaskCommand.Research -> error("Research command should be handled separately.")
                     }
@@ -546,6 +543,36 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             addMessage("OSIRIS закрывается и больше не принимает команды задач.", false)
         }
         return true
+    }
+
+
+    /** Create and schedule research only after the user approves external query sharing. */
+    private fun createResearchTask(query: String, app: OsirisApplication) {
+        try {
+            taskExecutor.execute {
+                val created = runCatching {
+                    app.taskStore.create(
+                        title = "Исследование: ${query.take(120)}",
+                        goal = query,
+                        permissionScope = "Только чтение общедоступных API Wikipedia, Crossref и OpenAlex. Текст запроса передаётся этим сервисам; без входа в аккаунты и без изменения внешних данных."
+                    )
+                }
+                mainHandler.post {
+                    if (_binding == null || closing) return@post
+                    created.onSuccess { task ->
+                        enqueueResearchTask(task.id, BackgroundTaskScheduler(app))
+                        addMessage(
+                            "Исследование поставлено в фоновую очередь. ID: ${task.id.take(8)}. Проверить состояние: «задачи». Результаты будут сохранены в карточке задачи.",
+                            false
+                        )
+                    }.onFailure { error ->
+                        addMessage("Не удалось создать исследование: ${error.message ?: "неизвестная ошибка"}", false)
+                    }
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            addMessage("OSIRIS закрывается и больше не принимает команды задач.", false)
+        }
     }
 
     /** GitHub access is opt-in and read-only; credential input is never added to chat history. */
