@@ -21,9 +21,10 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
             "Research query is empty or too long."
         }
 
-        report(5, "Ищу справочные материалы в Wikipedia", null)
-        report(35, "Ищу библиографические записи в Crossref", null)
-        report(60, "Сверяю научные метаданные через OpenAlex", null)
+        report(5, "Ищу материалы в интернете через Bing", null)
+        report(25, "Ищу справочные материалы в Wikipedia", null)
+        report(45, "Ищу библиографические записи в Crossref", null)
+        report(65, "Сверяю научные метаданные через OpenAlex", null)
         val result = withContext(Dispatchers.IO) { fetchArticles(query) }
         report(85, "Формирую результат и список источников", result)
         report(100, "Исследование завершено", result)
@@ -66,6 +67,7 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
                 output.toString(Charsets.UTF_8.name())
             }
             val articles = parseArticles(payload)
+            val webSearch = runCatching { BingRssSearchClient().search(query) }
             val crossref = runCatching { CrossrefResearchClient().search(query) }
             val works = crossref.getOrNull()?.works.orEmpty()
             val openAlex = runCatching { OpenAlexResearchClient().search(query) }
@@ -76,6 +78,26 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
                 append("\nИсточники: русская Wikipedia, Crossref и OpenAlex. ")
                 append("Записи Crossref подтверждают наличие публикации, но не истинность её выводов. ")
                 append("Материал автоматически подобран и требует критической проверки.\n")
+                if (webSearch.isFailure) {
+                    append("\\nВеб-поиск Bing: сервис временно недоступен; результаты остальных источников сохранены.\\n")
+                } else if (webSearch.getOrNull()?.items.isNullOrEmpty()) {
+                    append("\\nВеб-поиск Bing: подходящих результатов не найдено.\\n")
+                } else {
+                    append("\\nРезультаты веб-поиска (Bing):\\n")
+                    webSearch.getOrNull()?.items?.forEachIndexed { index, item ->
+                        append("\\n")
+                        append(index + 1)
+                        append(". ")
+                        append(item.title)
+                        append("\\n")
+                        if (item.snippet.isNotBlank()) append(item.snippet).append("\\n")
+                        append("Сайт: ")
+                        append(item.domain)
+                        append("\\nИсточник: ")
+                        append(item.url)
+                        append("\\n")
+                    }
+                }
                 if (articles.isEmpty()) append("\nWikipedia: подходящих статей не найдено.\n")
                 articles.forEachIndexed { index, article ->
                     append("\nWikipedia ")

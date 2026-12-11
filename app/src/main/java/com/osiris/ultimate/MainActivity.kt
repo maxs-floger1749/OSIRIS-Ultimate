@@ -417,7 +417,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         AlertDialog.Builder(this)
                             .setTitle("Передать поисковый запрос публичным сервисам?")
                             .setMessage(
-                                "Для исследования текст запроса будет отправлен в Wikipedia, Crossref и OpenAlex. " +
+                                "Для исследования текст запроса будет отправлен в Bing Web Search, Wikipedia, Crossref и OpenAlex. " +
                                     "Эти внешние сервисы получат ваш запрос. Не включайте пароли, токены, личные " +
                                     "или конфиденциальные данные. OSIRIS выполнит только чтение и не будет входить " +
                                     "в аккаунты или изменять внешние данные."
@@ -527,7 +527,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                 "• /github repos — список репозиториев\n" +
                                 "• /github tree owner/repo [ветка] — дерево файлов\n" +
                                 "• /github file owner/repo/путь — чтение файла\n\n" +
-                                "Фоновое исследование использует публичные API Wikipedia, Crossref и OpenAlex; перед отправкой запроса OSIRIS показывает подтверждение. Автономное изменение кода и запись в GitHub пока не подключены."
+                                "Фоновый поиск и исследование используют публичные API Bing Web Search, Wikipedia, Crossref и OpenAlex; перед отправкой запроса OSIRIS показывает подтверждение. Автономное изменение кода и запись в GitHub пока не подключены."
                         }
                         is BackgroundTaskCommand.Research -> error("Research command should be handled separately.")
                     }
@@ -554,7 +554,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     app.taskStore.create(
                         title = "Исследование: ${query.take(120)}",
                         goal = query,
-                        permissionScope = "Только чтение общедоступных API Wikipedia, Crossref и OpenAlex. Текст запроса передаётся этим сервисам; без входа в аккаунты и без изменения внешних данных."
+                        permissionScope = "Только чтение общедоступных API Bing Web Search, Wikipedia, Crossref и OpenAlex. Текст запроса передаётся этим сервисам; без входа в аккаунты и без изменения внешних данных."
                     )
                 }
                 mainHandler.post {
@@ -941,35 +941,19 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun handleWebSearch(message: String): Boolean {
         val query = WebSearchCommandResolver.resolve(message) ?: return false
         AlertDialog.Builder(this)
-            .setTitle("Передать поиск браузеру?")
-            .setMessage("Будет выполнен поиск: «$query». Результаты откроются во внешнем приложении.")
+            .setTitle("Передать запрос публичным поисковым сервисам?")
+            .setMessage(
+                "Запрос «$query» будет отправлен в Bing Web Search, Wikipedia, Crossref и OpenAlex. " +
+                    "Не включайте пароли, токены, личные или конфиденциальные данные. OSIRIS выполнит " +
+                    "только чтение; результаты и ссылки сохранятся в фоновой задаче."
+            )
             .setNegativeButton("Отмена", null)
             .setPositiveButton("Искать") { _, _ ->
-                val searchIntent = Intent(Intent.ACTION_WEB_SEARCH).apply {
-                    putExtra(SearchManager.QUERY, query)
-                }
-                try {
-                    startActivity(searchIntent)
-                } catch (_: ActivityNotFoundException) {
-                    val browserIntent = Intent(
-                        Intent.ACTION_VIEW,
-                        Uri.parse("https://www.google.com/search").buildUpon()
-                            .appendQueryParameter("q", query)
-                            .build()
-                    )
-                    try {
-                        startActivity(browserIntent)
-                    } catch (error: Exception) {
-                        addMessage("Не удалось открыть поиск: ${error.message}", false)
-                    }
-                } catch (error: Exception) {
-                    addMessage("Не удалось открыть поиск: ${error.message}", false)
-                }
+                createResearchTask(query, application as OsirisApplication)
             }
             .show()
         return true
     }
-
     private fun speak(text: String) {
         if (!ttsReady || closing || text.isBlank()) return
 
