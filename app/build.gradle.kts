@@ -29,7 +29,7 @@ val hasValidSigningProps = if (keystorePropsFile.exists()) {
 android {
     namespace = "com.osiris.ultimate"
     compileSdk = 36
-    ndkVersion = "27.2.12479018"
+    ndkVersion = "28.2.13676358"
 
     defaultConfig {
         applicationId = "com.osiris.ultimate"
@@ -127,9 +127,9 @@ android {
 
     configurations.all {
         resolutionStrategy {
-            force("org.jetbrains.kotlin:kotlin-stdlib:2.3.21")
-            force("org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.3.21")
-            force("org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.3.21")
+            force("org.jetbrains.kotlin:kotlin-stdlib:2.4.20")
+            force("org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.4.20")
+            force("org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.4.20")
             force("androidx.core:core-ktx:1.15.0")
             force("androidx.lifecycle:lifecycle-common:2.8.7")
         }
