@@ -56,3 +56,4 @@ abstract class MemoryDatabase : RoomDatabase() {
                 ).build().also { instance = it }
             }
 }
+}
