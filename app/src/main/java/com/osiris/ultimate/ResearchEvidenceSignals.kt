@@ -30,10 +30,10 @@ internal fun findRepeatedEvidenceSentences(
             ?: return@forEach
         if (host.isBlank()) return@forEach
         val seenOnPage = mutableSetOf<String>()
-        splitEvidenceSentences(page.text).forEach { sentence ->
+        splitEvidenceSentences(page.text).forEach sentenceLoop@{ sentence ->
             val normalized = normalizeEvidenceSentence(sentence)
             if (normalized.length < MIN_NORMALIZED_CHARS || !seenOnPage.add(normalized)) {
-                return@forEach
+                return@sentenceLoop
             }
             val entry = matches.getOrPut(normalized) { sentence to mutableListOf() }
             if (entry.second.none { existing ->

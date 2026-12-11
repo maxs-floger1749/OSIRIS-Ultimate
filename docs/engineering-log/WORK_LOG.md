@@ -84,3 +84,5 @@ class BingRssSearchClientTest {
 
 
 - Follow-up correction before CI completion: source inspection found over-escaped Kotlin regex/newline literals in the new overlap-signal implementation. Corrected the literals so sentence splitting uses whitespace/newline boundaries and report output uses real line breaks. This is a source-generation escaping correction; rerun Android CI is the verification gate.
+
+- Additional source hygiene: explicitly labelled the nested sentence loop so its early return cannot be confused with the enclosing page loop by Kotlin's lambda-label resolution.
