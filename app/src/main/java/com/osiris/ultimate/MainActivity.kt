@@ -417,9 +417,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             .setTitle("Передать поисковый запрос публичным сервисам?")
                             .setMessage(
                                 "Для исследования текст запроса будет отправлен в Bing Web Search, Wikipedia, Crossref и OpenAlex. " +
-                                    "Эти внешние сервисы получат ваш запрос. Не включайте пароли, токены, личные " +
-                                    "или конфиденциальные данные. OSIRIS выполнит только чтение и не будет входить " +
-                                    "в аккаунты или изменять внешние данные."
+                                    "OSIRIS также загрузит до двух найденных веб-страниц по HTTPS. Эти сайты получат " +
+                                    "сетевые запросы и технические данные соединения, например IP-адрес. Не включайте " +
+                                    "пароли, токены, личные или конфиденциальные данные. OSIRIS выполнит только чтение " +
+                                    "и не будет входить в аккаунты или изменять внешние данные."
                             )
                             .setNegativeButton("Отмена", null)
                             .setPositiveButton("Продолжить") { _, _ ->
@@ -526,7 +527,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                 "• /github repos — список репозиториев\n" +
                                 "• /github tree owner/repo [ветка] — дерево файлов\n" +
                                 "• /github file owner/repo/путь — чтение файла\n\n" +
-                                "Фоновый поиск и исследование используют публичные API Bing Web Search, Wikipedia, Crossref и OpenAlex; перед отправкой запроса OSIRIS показывает подтверждение. Автономное изменение кода и запись в GitHub пока не подключены."
+                                "Фоновый поиск и исследование используют публичные API Bing Web Search, Wikipedia, Crossref и OpenAlex, а также загружают не более двух найденных HTTPS-страниц; перед отправкой запроса OSIRIS показывает подтверждение. Автономное изменение кода и запись в GitHub пока не подключены."
                         }
                         is BackgroundTaskCommand.Research -> error("Research command should be handled separately.")
                     }
@@ -553,7 +554,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     app.taskStore.create(
                         title = "Исследование: ${query.take(120)}",
                         goal = query,
-                        permissionScope = "Только чтение общедоступных API Bing Web Search, Wikipedia, Crossref и OpenAlex. Текст запроса передаётся этим сервисам; без входа в аккаунты и без изменения внешних данных."
+                        permissionScope = "Только чтение публичных API Bing Web Search, Wikipedia, Crossref и OpenAlex, а также не более двух общедоступных HTTPS-страниц из результатов Bing. Сервисы получают текст запроса, а сайты — запросы загрузки и технические данные соединения; без входа в аккаунты и изменения внешних данных."
                     )
                 }
                 mainHandler.post {
@@ -943,8 +944,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             .setTitle("Передать запрос публичным поисковым сервисам?")
             .setMessage(
                 "Запрос «$query» будет отправлен в Bing Web Search, Wikipedia, Crossref и OpenAlex. " +
-                    "Не включайте пароли, токены, личные или конфиденциальные данные. OSIRIS выполнит " +
-                    "только чтение; результаты и ссылки сохранятся в фоновой задаче."
+                    "OSIRIS также загрузит до двух найденных HTTPS-страниц; сайты получат сетевые " +
+                    "запросы и технические данные соединения, например IP-адрес. Не включайте пароли, " +
+                    "токены, личные или конфиденциальные данные. OSIRIS выполнит только чтение; " +
+                    "результаты и ссылки сохранятся в фоновой задаче."
             )
             .setNegativeButton("Отмена", null)
             .setPositiveButton("Искать") { _, _ ->

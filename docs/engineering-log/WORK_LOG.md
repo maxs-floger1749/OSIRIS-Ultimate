@@ -212,3 +212,6 @@ Only these failures/fixes are documented as verified from the repository history
 
 
 - IPv6 policy review: expanded the special-purpose rejection from only Teredo to the full 2001:0000::/23 special-purpose block, which also covers ORCHID prefixes. Added explicit ORCHID regression cases before CI completion.
+
+
+- Consent review after enabling page fetch: expanded both research confirmation dialogs and the persisted permission scope to disclose that up to two discovered HTTPS pages are requested and that those websites receive connection metadata (such as the network IP address). Updated command help so the consent text, persisted scope, and actual fetch behavior stay aligned.
