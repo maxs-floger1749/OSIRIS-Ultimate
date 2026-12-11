@@ -122,6 +122,23 @@ internal class BingRssSearchClient(
     }
 }
 
+/**
+ * Selects at most one search result per normalized hostname so page extraction
+ * does not spend its small fetch budget on duplicate pages from one host.
+ * Distinct hosts are not, by themselves, proof of editorial independence.
+ */
+internal fun selectDistinctWebHosts(
+    items: List<BingSearchItem>,
+    limit: Int
+): List<BingSearchItem> {
+    require(limit >= 0) { "Limit must not be negative." }
+    val seenHosts = mutableSetOf<String>()
+    return items.filter { item ->
+        val host = item.domain.trim().lowercase().removePrefix("www.")
+        host.isNotBlank() && seenHosts.add(host)
+    }.take(limit)
+}
+
 internal data class BingSearchResult(val items: List<BingSearchItem>)
 internal data class BingSearchItem(
     val title: String,

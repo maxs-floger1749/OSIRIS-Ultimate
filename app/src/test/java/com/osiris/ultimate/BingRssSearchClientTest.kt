@@ -54,6 +54,19 @@ class BingRssSearchClientTest {
     }
 
     @Test
+    fun selectsAtMostOnePagePerNormalizedHost() {
+        val items = listOf(
+            BingSearchItem("First", "https://www.example.com/a", "", "www.example.com"),
+            BingSearchItem("Second", "https://example.com/b", "", "example.com"),
+            BingSearchItem("Third", "https://news.example.org/c", "", "news.example.org")
+        )
+        val selected = selectDistinctWebHosts(items, 2)
+        assertEquals(listOf("First", "Third"), selected.map { it.title })
+        assertEquals(1, selectDistinctWebHosts(items, 1).size)
+        assertTrue(selectDistinctWebHosts(items, 0).isEmpty())
+    }
+
+    @Test
     fun rejectsDocumentTypeDeclarationsAndExternalEntities() {
         val xml = """<!DOCTYPE rss [<!ENTITY x SYSTEM "file:///etc/passwd">]><rss><channel><item><title>&x;</title><link>https://example.com</link></item></channel></rss>"""
         assertTrue(runCatching { client.parseResults(xml) }.isFailure)

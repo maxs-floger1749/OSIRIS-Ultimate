@@ -37,7 +37,11 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
         val works = crossref.getOrNull()?.works.orEmpty()
         val openAlex = runResearchSource { OpenAlexResearchClient().search(query) }
         val openAlexWorks = openAlex.getOrNull()?.works.orEmpty()
-        val fetchedPages = webSearch.getOrNull()?.items.orEmpty().take(MAX_FETCHED_WEB_PAGES).map { item ->
+        val selectedWebPages = selectDistinctWebHosts(
+            webSearch.getOrNull()?.items.orEmpty(),
+            MAX_FETCHED_WEB_PAGES
+        )
+        val fetchedPages = selectedWebPages.map { item ->
             item to runResearchSource { SafeWebPageFetcher().fetch(item.url) }
         }
         val sourceResults = listOf(articles, webSearch, crossref, openAlex)
@@ -97,6 +101,11 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
                             append("\n")
                         }
                     }
+                    append("\nОтбор страниц для извлечения: ")
+                    append(selectedWebPages.size)
+                    append(" разных веб-хостов (не более одного результата на хост). ")
+                    append("Разные хосты сами по себе не доказывают независимость редакций; ")
+                    append("автоматическая проверка истинности утверждений по этим материалам пока не выполняется.\n")
                 }
                 if (articles.isFailure) {
                     append("\nWikipedia: сервис временно недоступен; остальные источники обработаны независимо.\n")
