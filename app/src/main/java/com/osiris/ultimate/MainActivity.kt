@@ -552,22 +552,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun handleGitHubCommand(message: String): Boolean {
         val command = GitHubCommandResolver.resolve(message) ?: return false
         when (command) {
-            GitHubCommand.Status -> {
-                val connected = runCatching { githubTokenStore.read() != null }.getOrDefault(false)
-                addMessage(
-                    if (connected) "GitHub: проверенный токен сохранён на этом устройстве. Доступ только для чтения."
-                    else "GitHub: не подключён. Общедоступные репозитории можно читать командами /github tree owner/repo и /github file owner/repo/путь без токена. Для /github repos и доступа к личным репозиториям подключите токен с минимальными read-only разрешениями.",
-                    false
-                )
+            GitHubCommand.Status -> runGitHubRead("статус подключения") {
+                if (githubTokenStore.read() != null) {
+                    "GitHub: проверенный токен сохранён на этом устройстве. Доступ только для чтения."
+                } else {
+                    "GitHub: не подключён. Общедоступные репозитории можно читать командами /github tree owner/repo и /github file owner/repo/путь без токена. Для /github repos и доступа к личным репозиториям подключите токен с минимальными read-only разрешениями."
+                }
             }
             GitHubCommand.Connect -> showGitHubTokenDialog()
-            GitHubCommand.Disconnect -> {
-                try {
-                    githubTokenStore.clear()
-                    addMessage("Токен GitHub удалён с устройства.", false)
-                } catch (error: Exception) {
-                    addMessage("Не удалось удалить токен GitHub: ${error.message ?: "ошибка хранилища"}", false)
-                }
+            GitHubCommand.Disconnect -> runGitHubRead("отключение") {
+                githubTokenStore.clear()
+                "Токен GitHub удалён с устройства."
             }
             GitHubCommand.Repositories -> runGitHubRead("список репозиториев") {
                 val repos = githubClient().listRepositories()
@@ -626,36 +621,35 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
                 input.isEnabled = false
                 confirm.isEnabled = false
-                confirm.text = "Проверка…"
+                dialog.setCancelable(false)
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = false
+                confirm.text = "Проверка и сохранение…"
                 executor.execute {
-                    val verification = runCatching {
-                        GitHubApiClient(
+                    val connection = runCatching {
+                        val username = GitHubApiClient(
                             transport = UrlConnectionGitHubTransport(),
                             tokenProvider = { token }
                         ).verifyToken(token)
+                        check(!closing) { "Подключение отменено при закрытии OSIRIS." }
+                        githubTokenStore.save(token)
+                        username
                     }
                     mainHandler.post {
                         if (_binding == null || closing || !dialog.isShowing) return@post
-                        if (verification.isSuccess) {
-                            try {
-                                githubTokenStore.save(token)
-                                input.text?.clear()
-                                dialog.dismiss()
-                                addMessage(
-                                    "GitHub подключён как @${verification.getOrThrow()}. Токен зашифрован Android Keystore и хранится только на этом устройстве.",
-                                    false
-                                )
-                            } catch (error: Exception) {
-                                input.isEnabled = true
-                                confirm.isEnabled = true
-                                confirm.text = "Повторить"
-                                input.error = error.message ?: "Не удалось сохранить токен."
-                            }
+                        if (connection.isSuccess) {
+                            input.text?.clear()
+                            dialog.dismiss()
+                            addMessage(
+                                "GitHub подключён как @${connection.getOrThrow()}. Токен зашифрован Android Keystore и хранится только на этом устройстве.",
+                                false
+                            )
                         } else {
                             input.isEnabled = true
                             confirm.isEnabled = true
+                            dialog.setCancelable(true)
+                            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = true
                             confirm.text = "Проверить и сохранить"
-                            input.error = verification.exceptionOrNull()?.message ?: "GitHub не подтвердил токен."
+                            input.error = connection.exceptionOrNull()?.message ?: "Не удалось проверить или сохранить токен GitHub."
                         }
                     }
                 }

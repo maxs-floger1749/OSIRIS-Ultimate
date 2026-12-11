@@ -81,3 +81,15 @@ Only these failures/fixes are documented as verified from the repository history
 - Errors encountered: none during the source transformation. No test result is claimed yet.
 - Regression guard: do not move history append to an independent executor without preserving write-before-generation ordering; that can cause the model to read stale conversation context. Do not enable chat controls before the initial history load callback completes.
 - Remaining risks: SharedPreferences `apply()` writes to disk asynchronously by platform design; this change moves JSON parsing/serialization off the UI thread but does not add a transactional database or guarantee fsync durability for each chat turn.
+
+
+### 2026-12-11 — Move GitHub credential storage work off the UI thread
+
+- Pre-work check: reread the engineering log and inspected the current `MainActivity` call sites plus `GitHubTokenStore`. Network API calls already ran on the app executor, but `/github status` performed Keystore decryption/file reads on the UI thread, `/github disconnect` deleted credential files and a Keystore alias on the UI thread, and successful token verification returned to the UI before encrypted save.
+- Change prepared: route status read, disconnect cleanup, and token verification plus encrypted save through the app I/O executor. The credential dialog disables cancellation while the user-confirmed verification/save transaction is active; a closing Activity prevents the save. Errors restore the dialog controls and remain visible to the user.
+- Files: `app/src/main/java/com/osiris/ultimate/MainActivity.kt`, `docs/ANDROID_FIRST_ROADMAP.md`, `docs/engineering-log/WORK_LOG.md`.
+- Commit: included in the commit that records this entry; exact SHA is available in Git history.
+- Verification: source-level replacement anchors passed. Android CI for commit `0fa714b` was still running unit tests at the time of this entry; no result is claimed for the prepared change.
+- Errors encountered: first patch attempt used the prepared (not-yet-committed) source as though it were already on the branch and correctly aborted without changing repository state; the patch was reapplied against the actual branch source.
+- Regression guard: never decrypt, write, or delete GitHub credentials/Keystore aliases from the main thread. Keep token strings out of chat history and logs. Do not let a dialog cancel during the explicit verification/save transaction.
+- Remaining risks: credential operations still share the app's single-thread executor with model and GitHub network work; long-running model inference can delay them, though it does not block the UI.
