@@ -53,7 +53,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         Thread(runnable, "osiris-task-commands").apply { isDaemon = true }
     }
     private lateinit var chatHistoryStore: ChatHistoryStore
-    private lateinit var memoryStore: MemoryStore
+    private lateinit var memoryStore: MemoryManager
     private lateinit var coreDispatcher: AndroidCoreDispatcher
     private lateinit var chatService: AndroidChatService
     private val githubTokenStore by lazy { GitHubTokenStore(applicationContext) }
@@ -138,7 +138,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         setContentView(binding.root)
 
         chatHistoryStore = ChatHistoryStore(applicationContext)
-        memoryStore = MemoryStore(applicationContext)
+        memoryStore = MemoryManager(applicationContext)
         chatService = AndroidChatService(
             loadFacts = memoryStore::load,
             loadRecentMessages = chatHistoryStore::load,
@@ -722,7 +722,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
      * "/remember ...", "/forget ...", "/memory", and "/forget-all".
      */
     /**
-     * MemoryStore uses synchronous SharedPreferences/JSON operations. Keep
+     * MemoryManager uses synchronous SharedPreferences/JSON operations. Keep
      * those reads and writes on the task I/O executor, and render results only
      * while this Activity is still alive.
      */
@@ -768,15 +768,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (rememberValue != null) {
             executeMemoryOperation {
                 when (memoryStore.remember(rememberValue)) {
-                    MemoryStore.RememberResult.SAVED ->
+                    MemoryManager.RememberResult.SAVED ->
                         "Запомнил и сохранил локально, Мистер."
-                    MemoryStore.RememberResult.UPDATED ->
+                    MemoryManager.RememberResult.UPDATED ->
                         "Обновил этот факт в долговременной памяти."
-                    MemoryStore.RememberResult.INVALID ->
+                    MemoryManager.RememberResult.INVALID ->
                         "Не вижу текста факта. Пример: запомни: предпочитаю краткие ответы."
-                    MemoryStore.RememberResult.TOO_LONG ->
+                    MemoryManager.RememberResult.TOO_LONG ->
                         "Факт слишком длинный. Ограничение — 500 символов."
-                    MemoryStore.RememberResult.SENSITIVE ->
+                    MemoryManager.RememberResult.SENSITIVE ->
                         "Не сохраняю пароли, ключи, токены и платёжные данные."
                 }
             }
