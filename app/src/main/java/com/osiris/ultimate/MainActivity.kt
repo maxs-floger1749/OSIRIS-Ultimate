@@ -655,20 +655,26 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
      * Supported commands: "запомни: ...", "забудь: ...", "память",
      * "/remember ...", "/forget ...", "/memory", and "/forget-all".
      */
+    /**
+     * MemoryStore uses synchronous SharedPreferences/JSON operations. Keep
+     * those reads and writes on the task I/O executor, and render results only
+     * while this Activity is still alive.
+     */
     private fun handleMemoryCommand(message: String): Boolean {
         val normalized = message.trim()
         val lower = normalized.lowercase(Locale.ROOT)
 
         if (lower == "память" || lower == "/memory") {
-            val facts = memoryStore.load()
-            val response = if (facts.isEmpty()) {
-                "Долговременная память пока пуста. Чтобы добавить факт, напишите: запомни: ..."
-            } else {
-                "Сохранённые факты:\n" + facts.mapIndexed { index, fact ->
-                    "${index + 1}. ${fact.text}"
-                }.joinToString("\n")
+            executeMemoryOperation {
+                val facts = memoryStore.load()
+                if (facts.isEmpty()) {
+                    "Долговременная память пока пуста. Чтобы добавить факт, напишите: запомни: ..."
+                } else {
+                    "Сохранённые факты:\n" + facts.mapIndexed { index, fact ->
+                        "${index + 1}. ${fact.text}"
+                    }.joinToString("\n")
+                }
             }
-            addMessage(response, false)
             return true
         }
 
@@ -678,8 +684,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 .setMessage("Все сохранённые факты OSIRIS будут удалены. Это действие нельзя отменить.")
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Очистить") { _, _ ->
-                    memoryStore.clear()
-                    addMessage("Все сохранённые факты удалены, Мистер.", false)
+                    executeMemoryOperation {
+                        memoryStore.clear()
+                        "Все сохранённые факты удалены, Мистер."
+                    }
                 }
                 .show()
             return true
@@ -692,17 +700,19 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             else -> null
         }
         if (rememberValue != null) {
-            when (memoryStore.remember(rememberValue)) {
-                MemoryStore.RememberResult.SAVED ->
-                    addMessage("Запомнил и сохранил локально, Мистер.", false)
-                MemoryStore.RememberResult.UPDATED ->
-                    addMessage("Обновил этот факт в долговременной памяти.", false)
-                MemoryStore.RememberResult.INVALID ->
-                    addMessage("Не вижу текста факта. Пример: запомни: предпочитаю краткие ответы.", false)
-                MemoryStore.RememberResult.TOO_LONG ->
-                    addMessage("Факт слишком длинный. Ограничение — 500 символов.", false)
-                MemoryStore.RememberResult.SENSITIVE ->
-                    addMessage("Не сохраняю пароли, ключи, токены и платёжные данные.", false)
+            executeMemoryOperation {
+                when (memoryStore.remember(rememberValue)) {
+                    MemoryStore.RememberResult.SAVED ->
+                        "Запомнил и сохранил локально, Мистер."
+                    MemoryStore.RememberResult.UPDATED ->
+                        "Обновил этот факт в долговременной памяти."
+                    MemoryStore.RememberResult.INVALID ->
+                        "Не вижу текста факта. Пример: запомни: предпочитаю краткие ответы."
+                    MemoryStore.RememberResult.TOO_LONG ->
+                        "Факт слишком длинный. Ограничение — 500 символов."
+                    MemoryStore.RememberResult.SENSITIVE ->
+                        "Не сохраняю пароли, ключи, токены и платёжные данные."
+                }
             }
             return true
         }
@@ -714,19 +724,38 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             else -> null
         }
         if (forgetValue != null) {
-            val removed = memoryStore.forget(forgetValue)
-            addMessage(
-                if (removed) "Удалил совпадающий факт из памяти."
-                else "Не нашёл такой факт в долговременной памяти.",
-                false
-            )
+            executeMemoryOperation {
+                if (memoryStore.forget(forgetValue)) {
+                    "Удалил совпадающий факт из памяти."
+                } else {
+                    "Не нашёл такой факт в долговременной памяти."
+                }
+            }
             return true
         }
 
         return false
     }
 
-
+    private fun executeMemoryOperation(operation: () -> String) {
+        try {
+            taskExecutor.execute {
+                val result = runCatching(operation)
+                mainHandler.post {
+                    if (_binding != null && !closing) {
+                        addMessage(
+                            result.getOrElse { error ->
+                                "Не удалось выполнить операцию с памятью: ${error.message ?: "ошибка хранилища"}"
+                            },
+                            false
+                        )
+                    }
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            addMessage("OSIRIS закрывается и больше не принимает команды памяти.", false)
+        }
+    }
 
     /** Opens only an installed launcher activity selected by its visible app label. */
     private fun handleInstalledAppCommand(message: String): Boolean {
