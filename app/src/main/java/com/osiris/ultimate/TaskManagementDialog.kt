@@ -9,6 +9,9 @@ import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Native task-management surface. The store remains authoritative; every
@@ -23,6 +26,11 @@ internal class TaskManagementDialog(private val context: Context) {
 
     private fun showList() {
         val handler = Handler(Looper.getMainLooper())
+        val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "osiris-task-list").apply { isDaemon = true }
+        }
+        val refreshInFlight = AtomicBoolean(false)
+        val dismissed = AtomicBoolean(false)
         val visibleTasks = mutableListOf<BackgroundTaskStore.Task>()
         val adapter = ArrayAdapter(
             context,
@@ -40,36 +48,56 @@ internal class TaskManagementDialog(private val context: Context) {
             .setNeutralButton("Обновить", null)
             .create()
 
+        // File I/O and JSON parsing stay off the UI thread. A single-flight
+        // guard prevents a slow read from accumulating timer/manual refreshes.
         val refresh: () -> Unit = {
-            val result = runCatching { store.list() }
-            adapter.clear()
-            visibleTasks.clear()
-            result.onSuccess { tasks ->
-                visibleTasks.addAll(tasks.take(50))
-                if (visibleTasks.isEmpty()) {
-                    adapter.add("Список пуст. Запустите исследование командой «исследуй: тема».")
-                } else {
-                    visibleTasks.forEach { task ->
-                        adapter.add(
-                            "${statusLabel(task.status)} • ${task.progress}%\n" +
-                                "${task.title}\nID: ${task.id.take(8)}"
-                        )
+            if (!dismissed.get() && dialog.isShowing &&
+                refreshInFlight.compareAndSet(false, true)
+            ) {
+                try {
+                    ioExecutor.execute {
+                        val result = runCatching { store.list() }
+                        handler.post {
+                            try {
+                                if (!dismissed.get() && dialog.isShowing) {
+                                    adapter.clear()
+                                    visibleTasks.clear()
+                                    result.onSuccess { tasks ->
+                                        visibleTasks.addAll(tasks.take(50))
+                                        if (visibleTasks.isEmpty()) {
+                                            adapter.add("Список пуст. Запустите исследование командой «исследуй: тема».")
+                                        } else {
+                                            visibleTasks.forEach { task ->
+                                                adapter.add(
+                                                    "${statusLabel(task.status)} • ${task.progress}%\n" +
+                                                        "${task.title}\nID: ${task.id.take(8)}"
+                                                )
+                                            }
+                                        }
+                                        dialog.setTitle(
+                                            if (tasks.size > 50) "Фоновые задачи (${tasks.size}, последние 50)"
+                                            else "Фоновые задачи (${tasks.size})"
+                                        )
+                                    }.onFailure { error ->
+                                        adapter.add("Не удалось загрузить список: ${error.message ?: "неизвестная ошибка"}")
+                                        dialog.setTitle("Фоновые задачи")
+                                    }
+                                    adapter.notifyDataSetChanged()
+                                }
+                            } finally {
+                                refreshInFlight.set(false)
+                            }
+                        }
                     }
+                } catch (_: RejectedExecutionException) {
+                    refreshInFlight.set(false)
                 }
-                dialog.setTitle(
-                    if (tasks.size > 50) "Фоновые задачи (${tasks.size}, последние 50)"
-                    else "Фоновые задачи (${tasks.size})"
-                )
-            }.onFailure { error ->
-                adapter.add("Не удалось загрузить список: ${error.message ?: "неизвестная ошибка"}")
-                dialog.setTitle("Фоновые задачи")
             }
-            adapter.notifyDataSetChanged()
         }
 
         val poll = object : Runnable {
             override fun run() {
-                if (!dialog.isShowing) return
+                if (!dialog.isShowing || dismissed.get()) return
                 refresh()
                 handler.postDelayed(this, REFRESH_INTERVAL_MS)
             }
@@ -84,7 +112,9 @@ internal class TaskManagementDialog(private val context: Context) {
             handler.postDelayed(poll, REFRESH_INTERVAL_MS)
         }
         dialog.setOnDismissListener {
+            dismissed.set(true)
             handler.removeCallbacks(poll)
+            ioExecutor.shutdownNow()
         }
         dialog.show()
     }
