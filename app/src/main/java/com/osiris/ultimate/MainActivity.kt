@@ -15,7 +15,6 @@ import android.os.Build
 import android.system.Os
 import android.os.Handler
 import android.os.Looper
-import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
@@ -275,16 +274,18 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 tts?.setPitch(0.85f)
 
                 val russianVoice = tts?.voices
-                    ?.filter {
+                    ?.firstOrNull {
                         it.locale.language == "ru" &&
                             !it.isNetworkConnectionRequired
                     }
-                    ?.firstOrNull()
 
-                if (russianVoice != null) {
-                    tts?.voice = russianVoice
+                if (russianVoice == null) {
+                    ttsReady = false
+                    showToast("Не найден установленный офлайн-голос русского языка. Скачайте голосовой пакет в настройках TTS Android.")
+                    return
                 }
 
+                tts?.voice = russianVoice
                 ttsReady = true
 
                 mainHandler.post {
