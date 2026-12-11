@@ -10,6 +10,8 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+val skipNativeBuild = providers.gradleProperty("osiris.ciNoNative").orNull == "true"
+
 val keystorePropsFile = rootProject.file("release.properties")
 val keystoreProps = Properties()
 
@@ -27,6 +29,7 @@ val hasValidSigningProps = if (keystorePropsFile.exists()) {
 android {
     namespace = "com.osiris.ultimate"
     compileSdk = 36
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.osiris.ultimate"
@@ -35,6 +38,18 @@ android {
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        if (!skipNativeBuild) {
+            ndk {
+                abiFilters += "arm64-v8a"
+            }
+            externalNativeBuild {
+                cmake {
+                    cppFlags += "-std=c++17"
+                    arguments += listOf("-DANDROID_STL=c++_shared")
+                }
+            }
+        }
     }
 
     compileOptions {
@@ -44,6 +59,15 @@ android {
 
     buildFeatures {
         viewBinding = true
+    }
+
+    if (!skipNativeBuild) {
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = "3.22.1"
+            }
+        }
     }
 
     // Consume the same versioned protocol fixtures as the Python reference core.
