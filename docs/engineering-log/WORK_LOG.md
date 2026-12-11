@@ -206,3 +206,6 @@ Only these failures/fixes are documented as verified from the repository history
 
 
 - Post-commit review correction: fixed escaped newline literals in the new page-extraction section so task output renders real line breaks. Extracted the DNS-answer acceptance check into a shared validator used by the production resolver and strengthened tests to reject empty and mixed public/private DNS answer sets. This was caught by reviewing the committed source; no CI failure was needed to identify it.
+
+
+- Follow-up formatting verification: normalized the Kotlin newline escape sequences in the page-extraction output block and rechecked the source excerpt before CI.

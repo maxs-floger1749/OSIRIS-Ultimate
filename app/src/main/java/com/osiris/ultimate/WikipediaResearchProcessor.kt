@@ -74,27 +74,27 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
                     fetchedPages.forEachIndexed { index, (searchItem, pageResult) ->
                         if (pageResult.isSuccess) {
                             val page = pageResult.getOrThrow()
-                            append("\\nИзвлечённая веб-страница ")
+                            append("\nИзвлечённая веб-страница ")
                             append(index + 1)
                             append(": ")
                             append(page.title)
-                            append("\\n")
-                            if (page.description.isNotBlank()) append(page.description).append("\\n")
+                            append("\n")
+                            if (page.description.isNotBlank()) append(page.description).append("\n")
                             append(page.text)
-                            append("\\nИсходная ссылка: ")
+                            append("\nИсходная ссылка: ")
                             append(page.sourceUrl)
-                            append("\\n")
+                            append("\n")
                             page.canonicalUrl?.let {
-                                append("Canonical: ").append(it).append("\\n")
+                                append("Canonical: ").append(it).append("\n")
                             }
                         } else {
-                            append("\\nСтраница не загружена (")
+                            append("\nСтраница не загружена (")
                             append(searchItem.domain)
                             append("): ")
                             append(pageResult.exceptionOrNull()?.message ?: "ошибка загрузки")
-                            append("\\nСсылка сохранена: ")
+                            append("\nСсылка сохранена: ")
                             append(searchItem.url)
-                            append("\\n")
+                            append("\n")
                         }
                     }
                 }
