@@ -31,47 +31,17 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
     }
 
     private fun fetchArticles(query: String): String {
-        val url = buildSearchUrl(query)
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            instanceFollowRedirects = false
-            connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = READ_TIMEOUT_MS
-            useCaches = false
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", USER_AGENT)
+        val articles = runResearchSource { fetchWikipediaArticles(query) }
+        val webSearch = runResearchSource { BingRssSearchClient().search(query) }
+        val crossref = runResearchSource { CrossrefResearchClient().search(query) }
+        val works = crossref.getOrNull()?.works.orEmpty()
+        val openAlex = runResearchSource { OpenAlexResearchClient().search(query) }
+        val openAlexWorks = openAlex.getOrNull()?.works.orEmpty()
+        val sourceResults = listOf(articles, webSearch, crossref, openAlex)
+        if (sourceResults.all { it.isFailure }) {
+            val failures = sourceResults.mapNotNull { it.exceptionOrNull() }
+            throw failures.firstOrNull { it is RetryableTaskException } ?: failures.first()
         }
-
-        try {
-            val status = connection.responseCode
-            if (status == 429 || status >= 500) {
-                throw RetryableTaskException("Wikipedia временно недоступна (HTTP $status).")
-            }
-            if (status !in 200..299) {
-                throw IOException("Wikipedia вернула HTTP $status.")
-            }
-
-            val payload = connection.inputStream.use { input ->
-                val output = ByteArrayOutputStream()
-                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                var total = 0
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    if (total > MAX_RESPONSE_BYTES) {
-                        throw IOException("Ответ Wikipedia превысил допустимый размер.")
-                    }
-                    output.write(buffer, 0, count)
-                }
-                output.toString(Charsets.UTF_8.name())
-            }
-            val articles = parseArticles(payload)
-            val webSearch = runCatching { BingRssSearchClient().search(query) }
-            val crossref = runCatching { CrossrefResearchClient().search(query) }
-            val works = crossref.getOrNull()?.works.orEmpty()
-            val openAlex = runCatching { OpenAlexResearchClient().search(query) }
-            val openAlexWorks = openAlex.getOrNull()?.works.orEmpty()
             return buildString {
                 append("Результаты исследования: ")
                 append(query)
@@ -98,8 +68,12 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
                         append("\n")
                     }
                 }
-                if (articles.isEmpty()) append("\nWikipedia: подходящих статей не найдено.\n")
-                articles.forEachIndexed { index, article ->
+                if (articles.isFailure) {
+                    append("\nWikipedia: сервис временно недоступен; остальные источники обработаны независимо.\n")
+                } else if (articles.getOrNull().isNullOrEmpty()) {
+                    append("\nWikipedia: подходящих статей не найдено.\n")
+                }
+                articles.getOrNull().orEmpty().forEachIndexed { index, article ->
                     append("\nWikipedia ")
                     append(index + 1)
                     append(". ")
@@ -156,13 +130,45 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
                     }
                 }
             }.take(MAX_OUTPUT_CHARS)
+    }
+
+    private fun fetchWikipediaArticles(query: String): List<WikipediaArticle> {
+        val url = buildSearchUrl(query)
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            instanceFollowRedirects = false
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            useCaches = false
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", USER_AGENT)
+        }
+        try {
+            val status = connection.responseCode
+            if (status == 429 || status >= 500) {
+                throw RetryableTaskException("Wikipedia временно недоступна (HTTP $status).")
+            }
+            if (status !in 200..299) throw IOException("Wikipedia вернула HTTP $status.")
+            val payload = connection.inputStream.use { input ->
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > MAX_RESPONSE_BYTES) throw IOException("Ответ Wikipedia превысил допустимый размер.")
+                    output.write(buffer, 0, count)
+                }
+                output.toString(Charsets.UTF_8.name())
+            }
+            return parseArticles(payload)
         } catch (error: JSONException) {
             throw IOException("Не удалось разобрать ответ Wikipedia.", error)
         } finally {
             connection.disconnect()
         }
     }
-
     internal fun buildSearchUrl(query: String): String {
         val encodedQuery = URLEncoder.encode(query, Charsets.UTF_8.name())
         return "https://ru.wikipedia.org/w/api.php" +

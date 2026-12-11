@@ -180,3 +180,14 @@ Only these failures/fixes are documented as verified from the repository history
 - Files: `app/src/main/java/com/osiris/ultimate/WikipediaResearchProcessor.kt`, `app/src/main/java/com/osiris/ultimate/MainActivity.kt`, `docs/engineering-log/WORK_LOG.md`.
 - Verification: source-level checks confirm the formatter now uses normal newline escapes and the source list names Bing. CI is required to validate compilation, tests, lint, and emulator behavior.
 - Regression guard: inspect rendered multiline task output whenever string escaping is changed; do not leave literal escape sequences in user-facing results.
+
+
+### 2026-12-12 — Isolate research providers and preserve task cancellation
+
+- Pre-work check: reread the engineering log and verified branch/PR/main refs. Android unit tests and lint passed for both push and PR workflows on `fc741822`; emulator smoke tests remained in progress. Reviewed the research processor and confirmed Wikipedia network/JSON failures could exit the method before Bing, Crossref, and OpenAlex ran, despite the intended partial-results behavior.
+- Change: run Wikipedia, Bing, Crossref, and OpenAlex as independent source operations. A failed provider now contributes an explicit unavailable message while successful providers still produce results. If every provider fails, preserve the existing task failure/retry behavior, preferring a retryable provider exception. Add a shared result wrapper that captures ordinary provider exceptions but rethrows coroutine cancellation so a cancelled WorkManager task is not accidentally converted into a successful partial result. Add JVM tests for ordinary provider failure and cancellation propagation.
+- Files: `app/src/main/java/com/osiris/ultimate/ResearchSourceExecution.kt`, `app/src/main/java/com/osiris/ultimate/WikipediaResearchProcessor.kt`, `app/src/test/java/com/osiris/ultimate/WikipediaResearchProcessorTest.kt`, `docs/engineering-log/WORK_LOG.md`.
+- Verification: patch anchors and structural checks passed. CI must validate Kotlin compilation, unit tests, lint, and emulator smoke tests. No local Android SDK/checkout is available; no CI success is claimed for this new commit yet.
+- Errors encountered: none during patch creation. The provider coupling was a code-review finding, not a reported production incident.
+- Regression guard: each research provider must be attempted independently; one provider outage must not suppress other sources. Coroutine cancellation must propagate. If all providers fail, do not report a successful research result; keep retryable failures retryable.
+- Remaining risks: source operations are still sequential and may extend total task duration; arbitrary search-result pages are not yet fetched or independently verified.

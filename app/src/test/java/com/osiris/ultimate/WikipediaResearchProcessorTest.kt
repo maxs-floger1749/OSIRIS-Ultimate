@@ -52,4 +52,21 @@ class WikipediaResearchProcessorTest {
         assertEquals(1, articles.size)
         assertEquals("https://ru.wikipedia.org/wiki/%D0%A2%D0%B5%D1%81%D1%82", articles.single().url)
     }
+
+    @Test
+    fun sourceFailureIsCapturedSoOtherProvidersCanContinue() {
+        val result = runResearchSource<String> { throw IllegalStateException("provider offline") }
+        assertTrue(result.isFailure)
+        assertEquals("provider offline", result.exceptionOrNull()?.message)
+    }
+
+    @Test
+    fun sourceExecutionDoesNotSwallowCoroutineCancellation() {
+        val cancelled = kotlinx.coroutines.CancellationException("task cancelled")
+        val thrown = runCatching {
+            runResearchSource<String> { throw cancelled }
+        }.exceptionOrNull()
+        assertTrue(thrown === cancelled)
+    }
+
 }
