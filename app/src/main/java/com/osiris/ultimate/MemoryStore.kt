@@ -2,56 +2,33 @@ package com.osiris.ultimate
 
 import android.content.Context
 import org.json.JSONArray
-import org.json.JSONObject
 
 /**
- * Explicit, user-controlled long-term facts.
+ * Room-backed user-controlled long-term memory.
  *
- * Facts are kept in app-private storage and are not inferred from arbitrary
- * conversation text. The user must issue a remember command to add one.
+ * Database operations are deliberately synchronous: callers must invoke this
+ * manager from an IO/background executor. Legacy SharedPreferences facts are
+ * imported once and removed only after the Room transaction succeeds.
  */
-data class MemoryFact(
-    val text: String,
-    val createdAt: Long,
-    val updatedAt: Long
-)
-
-class MemoryStore(context: Context) {
-
-    private val preferences = context.getSharedPreferences(
-        PREFERENCES_NAME,
+class MemoryManager(context: Context) {
+    private val database = MemoryDatabase.get(context)
+    private val dao = database.memoryDao()
+    private val legacyPreferences = context.applicationContext.getSharedPreferences(
+        LEGACY_PREFERENCES_NAME,
         Context.MODE_PRIVATE
     )
 
     @Synchronized
     fun load(): List<MemoryFact> {
-        val serialized = preferences.getString(KEY_FACTS, null) ?: return emptyList()
-        return try {
-            val array = JSONArray(serialized)
-            val facts = ArrayList<MemoryFact>(minOf(array.length(), MAX_FACTS))
-            val start = maxOf(0, array.length() - MAX_FACTS)
-            for (index in start until array.length()) {
-                val item = array.optJSONObject(index) ?: continue
-                val text = item.optString("text").trim()
-                val createdAt = item.optLong("createdAt", 0L)
-                val updatedAt = item.optLong("updatedAt", createdAt)
-                if (!MemoryFactPolicy.isPersistable(text, createdAt, updatedAt)) continue
-                facts.add(
-                    MemoryFact(
-                        text = text,
-                        createdAt = createdAt,
-                        updatedAt = updatedAt
-                    )
-                )
-            }
-            facts
-        } catch (_: Exception) {
-            emptyList()
-        }
+        migrateLegacyFactsIfNeeded()
+        return dao.getAll()
+            .filter { MemoryFactPolicy.isPersistable(it.text, it.createdAt, it.updatedAt) }
+            .takeLast(MAX_FACTS)
     }
 
     @Synchronized
     fun remember(rawText: String): RememberResult {
+        migrateLegacyFactsIfNeeded()
         val fact = MemoryFactPolicy.normalize(rawText)
         when (MemoryFactPolicy.validate(fact)) {
             MemoryFactPolicy.Validation.INVALID -> return RememberResult.INVALID
@@ -61,50 +38,71 @@ class MemoryStore(context: Context) {
         }
 
         val now = System.currentTimeMillis()
-        val facts = load().toMutableList()
-        val existingIndex = facts.indexOfFirst {
-            it.text.equals(fact, ignoreCase = true)
+        val existing = dao.findByText(fact)
+        if (existing != null) {
+            dao.insert(existing.copy(text = fact, updatedAt = now))
+            return RememberResult.UPDATED
         }
-        if (existingIndex >= 0) {
-            val previous = facts[existingIndex]
-            facts[existingIndex] = previous.copy(text = fact, updatedAt = now)
-        } else {
-            facts.add(MemoryFact(fact, now, now))
+
+        val facts = dao.getAll()
+        if (facts.size >= MAX_FACTS) {
+            facts.minByOrNull { it.updatedAt }?.let { dao.deleteById(it.id) }
         }
-        save(facts.takeLast(MAX_FACTS))
-        return if (existingIndex >= 0) RememberResult.UPDATED else RememberResult.SAVED
+        dao.insert(MemoryFact(text = fact, createdAt = now, updatedAt = now))
+        return RememberResult.SAVED
     }
 
     @Synchronized
     fun forget(query: String): Boolean {
+        migrateLegacyFactsIfNeeded()
         val needle = query.trim()
         if (needle.isBlank()) return false
-        val facts = load().toMutableList()
-        val index = facts.indexOfFirst { it.text.equals(needle, ignoreCase = true) }
-            .takeIf { it >= 0 }
-            ?: facts.indexOfFirst { it.text.contains(needle, ignoreCase = true) }
-        if (index < 0) return false
-        facts.removeAt(index)
-        save(facts)
-        return true
+        val facts = dao.getAll()
+        val match = facts.firstOrNull { it.text.equals(needle, ignoreCase = true) }
+            ?: facts.firstOrNull { it.text.contains(needle, ignoreCase = true) }
+            ?: return false
+        return dao.deleteById(match.id) > 0
     }
 
     @Synchronized
     fun clear() {
-        preferences.edit().remove(KEY_FACTS).apply()
+        migrateLegacyFactsIfNeeded()
+        dao.clear()
     }
 
-    private fun save(facts: List<MemoryFact>) {
-        val array = JSONArray()
-        facts.forEach { fact ->
-            array.put(
-                JSONObject()
-                    .put("text", fact.text)
-                    .put("createdAt", fact.createdAt)
-                    .put("updatedAt", fact.updatedAt)
-            )
+    private fun migrateLegacyFactsIfNeeded() {
+        if (!legacyPreferences.contains(LEGACY_KEY_FACTS)) return
+        val serialized = legacyPreferences.getString(LEGACY_KEY_FACTS, null)
+        if (serialized.isNullOrBlank()) {
+            legacyPreferences.edit().remove(LEGACY_KEY_FACTS).commit()
+            return
         }
-        preferences.edit().putString(KEY_FACTS, array.toString()).apply()
+
+        // Import only when the Room table is empty. If a prior import completed
+        // but preference cleanup was interrupted, this prevents duplicates.
+        if (dao.getAll().isEmpty()) {
+            val imported = runCatching {
+                val array = JSONArray(serialized)
+                val start = maxOf(0, array.length() - MAX_FACTS)
+                buildList {
+                    for (index in start until array.length()) {
+                        val item = array.optJSONObject(index) ?: continue
+                        val text = MemoryFactPolicy.normalize(item.optString("text"))
+                        val createdAt = item.optLong("createdAt", 0L)
+                        val updatedAt = item.optLong("updatedAt", createdAt)
+                        if (MemoryFactPolicy.isPersistable(text, createdAt, updatedAt)) {
+                            add(MemoryFact(text, createdAt, updatedAt))
+                        }
+                    }
+                }
+            }.getOrElse { emptyList() }
+            database.runInTransaction {
+                imported.forEach(dao::insert)
+            }
+        }
+        check(legacyPreferences.edit().remove(LEGACY_KEY_FACTS).commit()) {
+            "Could not finalize migration of legacy memory."
+        }
     }
 
     enum class RememberResult {
@@ -116,8 +114,8 @@ class MemoryStore(context: Context) {
     }
 
     companion object {
-        private const val PREFERENCES_NAME = "osiris_long_term_memory"
-        private const val KEY_FACTS = "facts"
+        private const val LEGACY_PREFERENCES_NAME = "osiris_long_term_memory"
+        private const val LEGACY_KEY_FACTS = "facts"
         private const val MAX_FACTS = 50
     }
 }
