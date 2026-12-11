@@ -109,7 +109,7 @@ internal class OpenAlexResearchClient(
             val positions = index.optJSONArray(word) ?: continue
             for (positionIndex in 0 until minOf(positions.length(), MAX_ABSTRACT_WORDS)) {
                 val position = positions.optInt(positionIndex, -1)
-                if (position in 0 until MAX_ABSTRACT_WORDS) words.putIfAbsent(position, word)
+                if (position in 0 until MAX_ABSTRACT_WORDS && !words.containsKey(position)) words[position] = word
             }
         }
         return words.values.joinToString(" ").take(MAX_ABSTRACT_CHARS)

@@ -150,3 +150,14 @@ Only these failures/fixes are documented as verified from the repository history
 - Errors encountered: none during patch preparation. The incorrect predicate was a code-review finding, not a reported runtime crash.
 - Regression guard: OpenAlex must keep unique scholarly records even when DOI metadata is missing; DOI de-duplication must be case-insensitive and must remove only confirmed Crossref duplicates.
 - Remaining risks: this fixes scholarly catalogue merging only. General web search, arbitrary page extraction, AI synthesis, and independent claim verification are still not implemented.
+
+
+### 2026-12-12 — Fix Android API 21 compatibility in OpenAlex abstract parsing
+
+- Pre-work check: reviewed the previous Android CI job logs and the current OpenAlex parser. Android unit tests passed, but lint failed because Java Map.putIfAbsent requires API 24 while the app supports API 21.
+- Change: replace Map.putIfAbsent with an equivalent containsKey/indexed-assignment sequence supported by the minimum Android API. The existing inverted-index reconstruction test exercises the behavior.
+- Files: app/src/main/java/com/osiris/ultimate/OpenAlexResearchClient.kt, docs/engineering-log/WORK_LOG.md.
+- Verification: the exact lint finding is confirmed from CI logs; source replacement anchor passed. The new CI run must confirm lint and unit tests after this fix.
+- Errors encountered: Android lint failure on API compatibility; no runtime failure reported.
+- Regression guard: preserve first-seen word at each abstract token position and do not introduce Java APIs newer than minSdk 21 without desugaring or a guarded path.
+- Remaining risks: prior Android lint also reported 78 warnings; this change addresses the single error that caused lint to fail, not the warnings.
