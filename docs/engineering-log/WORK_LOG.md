@@ -1,0 +1,71 @@
+# OSIRIS engineering log
+
+Purpose: prevent repeated work, preserve verified fixes, and keep an auditable record of implementation, failures, and resolutions.
+
+## Mandatory pre-work check
+
+Before every new implementation or debugging pass:
+
+1. Read this file from the current working branch.
+2. Check the latest branch commits and changed paths.
+3. Search the code and tests for the requested behavior, related symbols, and existing fixes.
+4. Check current GitHub Actions runs before repeating a test or changing code. Reuse an in-progress or completed result when it applies to the exact commit and workflow.
+5. If the behavior is already implemented, do not implement it again. Reproduce the reported defect first and make only a targeted correction.
+6. After work, append the date/time (UTC), scope, files, commit, test evidence, errors, resolution, and remaining risks here in the same change.
+7. Never report a test as passed unless its completed run says success. Distinguish CI, emulator, and physical-device validation.
+
+Keep entries append-only where practical. Update an issue's status rather than silently deleting it. This log is the project memory for engineering work; it does not replace source tests or the roadmap.
+
+## Current baseline — 2026-12-11 UTC
+
+Branch: `architecture/multiplatform-foundation`
+
+Latest implementation commit at log creation: `a0dd17fd038d65727f1896dafb6e74d048767c47`.
+
+PR #1 remains open and draft; it has not been merged. The `main` branch is not a work target.
+
+### Recent completed work
+
+| Commit | Change | Recorded result |
+|---|---|---|
+| `a0dd17f` | Moved memory list/save/update/forget/clear operations to the serialized background executor; UI messages return to main thread and are suppressed after Activity shutdown. | Code pushed; Android CI was still running at last check. |
+| `767753f` | Moved task details, task lifecycle actions, and task chat commands off the UI thread; lifecycle updates return to main thread. | PR Android unit-test step subsequently reported success for this commit; full Android job still needed checking at that time. |
+| `149938b` | Moved task-list disk refresh off the main thread; avoids overlapping refresh and handles executor shutdown races. | Previously pushed and CI checked; not a physical-device validation. |
+| `e626d0d` | Added automatic refresh of the background task list. | Implemented. |
+| `c73a415` | Isolated terminal-notification instrumentation cases. | Test isolation adjustment. |
+| `c5a6df0` | Fixed notification ID reuse race in tests. | Follow-up test fix. |
+| `788132b` | Clarified empty task list and added deletion confirmation. | UI fix. |
+| `e95df23` | Added dedicated background task management screen. | Feature implemented. |
+| `70f00f5` | Added Crossref scholarly-publication metadata alongside Russian Wikipedia research. | Implemented with bounded response parsing and tests; Crossref is a catalogue, not proof of research conclusions. |
+| `3dabcd3` | Made research search URL builder JVM-testable. | Testability fix. |
+
+### Errors, resolutions, and regressions to avoid
+
+- **Task list/detail/action I/O on UI thread:** disk reads and task state operations could block rendering. **Resolution:** dedicated serialized executors; post view changes to main thread; stop executors on lifecycle shutdown.
+- **Memory operations on UI thread:** SharedPreferences/JSON reads and writes for `/memory`, `/remember`, `/forget`, and `/forget-all` could block rendering. **Resolution:** route all four operation types through the same background executor; guard posted UI response against Activity shutdown.
+- **Notification ID reuse race in instrumentation:** tests could collide when notification identifiers were reused. **Resolution:** follow-up test fix in `c5a6df0`; instrumentation cases were further isolated in `c73a415`. Do not reintroduce shared notification IDs in parallel tests.
+- **Research URL builder testability:** URL construction was difficult to test on the JVM while tied to platform behavior. **Resolution:** extracted/made builder JVM-testable in `3dabcd3`.
+- **Task refresh overlap and shutdown race:** repeated polling/manual refresh could overlap, and dialog closure could race executor submission. **Resolution:** single-flight refresh guard, dialog-scoped executor, and rejection handling in `149938b`.
+
+Only these failures/fixes are documented as verified from the repository history and current project notes. Add exact stack traces and reproduction steps when a future failure actually occurs; do not invent error details.
+
+### Validation currently pending / known limitations
+
+- Commit `a0dd17f`: Android CI PR run `48872727090` was in progress at last inspection. Unit tests were in progress; lint, APK build, native-runtime package verification, artifact upload, and emulator smoke tests had not yet run.
+- For `a0dd17f`, Shared Core CI, Neural CI, and Desktop Analyst CI were completed successfully; Android result is not yet established.
+- The CI workflow normally runs tests/lint/emulator checks; APK packaging and native-library inspection are opt-in through manual workflow dispatch. Do not claim a final APK exists unless an artifact is actually produced.
+- Physical ARM64 device checks (install, JNI load, real GGUF inference, voice, restart/persistence) remain unverified.
+- Native JNI/llama.cpp source and reproducible native build provenance are absent; only prebuilt ARM64 shared libraries are packaged. Do not claim the native runtime can be rebuilt from this repository.
+- Broader response-schema fixtures, Kotlin/Python CSV parity, and real-device validation remain roadmap gaps.
+- Background tasks use WorkManager and persisted state; this is not proof of uninterrupted foreground service execution, autonomous web research, or background local-LLM inference.
+
+## Work entries
+
+### 2026-12-11 — Establish project work log
+
+- Added this separate log file to make pre-work duplicate checks and post-work evidence mandatory.
+- Files: `docs/engineering-log/WORK_LOG.md`.
+- Commit: recorded in Git history after this entry is committed.
+- Verification: repository tree and recent commit history inspected before creating the log; latest Android workflow state checked.
+- Errors encountered in this logging task: none recorded.
+- Next: check the latest Android CI result for `a0dd17f`, then continue with the next uncompleted roadmap item. Do not repeat already-completed background-I/O work unless a reproduced defect requires it.
