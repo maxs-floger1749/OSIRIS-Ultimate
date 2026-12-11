@@ -117,3 +117,13 @@ Only these failures/fixes are documented as verified from the repository history
 - Errors encountered: none during source construction. No external API request was executed in this session.
 - Regression guard: never follow redirects from research APIs; keep host fixed, cap response bytes and output, validate identifiers and links, and treat metadata/snippets as untrusted source data rather than instructions. Optional source failures must not erase results from other sources.
 - Remaining risks: OpenAlex is a scholarly index, not general web search. Landing pages are linked but not fetched; there is no AI synthesis or independent fact verification. API behavior and rate limits still require live-device validation.
+
+ 
+### 2026-12-12 — Tighten OpenAlex DOI deduplication and URL regression tests
+
+- Review after initial OpenAlex commit: inspected the committed Kotlin source and tests before Android CI reached compilation. Made the nullable DOI predicate explicit to avoid a Kotlin nullable-membership type mismatch.
+- Test improvement: split invalid OpenAlex identifier rejection from the HTTPS landing-page fallback case; the latter now uses a valid OpenAlex record and verifies an HTTP loopback URL is not surfaced as the result link.
+- Files: `app/src/main/java/com/osiris/ultimate/WikipediaResearchProcessor.kt`, `app/src/test/java/com/osiris/ultimate/OpenAlexResearchClientTest.kt`, `docs/engineering-log/WORK_LOG.md`.
+- Verification: source-level replacement checks passed. CI is rerun against the corrected commit; no compilation/test result is claimed yet.
+- Errors encountered: static review identified a potential Kotlin nullable-type compile issue before CI compilation; corrected proactively, not a confirmed CI failure.
+- Regression guard: keep DOI de-duplication null-safe and never surface non-HTTPS landing-page links.

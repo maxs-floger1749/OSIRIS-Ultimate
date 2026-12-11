@@ -47,15 +47,24 @@ class OpenAlexResearchClientTest {
     }
 
     @Test
-    fun rejectsUnsafeIdsAndLandingPageUrls() {
-        val works = client.parseWorks("""{
+    fun rejectsUnsafeIdsAndFallsBackFromNonHttpsLandingPages() {
+        val invalidId = client.parseWorks("""{
           "results":[{
             "id":"https://attacker.example/W123",
-            "title":"Untrusted title",
-            "primary_location":{"landing_page_url":"http://127.0.0.1/admin"}
+            "title":"Untrusted title"
           }]
         }""")
-        assertTrue(works.isEmpty())
+        assertTrue(invalidId.isEmpty())
+
+        val unsafeLanding = client.parseWorks("""{
+          "results":[{
+            "id":"https://openalex.org/W1234567890",
+            "title":"Valid record",
+            "doi":"https://doi.org/10.1234/valid",
+            "primary_location":{"landing_page_url":"http://127.0.0.1/admin"}
+          }]
+        }""").single()
+        assertEquals("https://doi.org/10.1234/valid", unsafeLanding.url)
     }
 
     @Test
