@@ -118,16 +118,16 @@ internal class WikipediaResearchProcessor : BackgroundTaskProcessor {
                 }
                 val repeatedEvidence = findRepeatedEvidenceSentences(pageEvidence)
                 if (repeatedEvidence.isNotEmpty()) {
-                    append("\\nПовторяющиеся фрагменты между загруженными страницами (сигнал возможного общего текста, не подтверждение факта):\\n")
+                    append("\nПовторяющиеся фрагменты между загруженными страницами (сигнал возможного общего текста, не подтверждение факта):\n")
                     repeatedEvidence.forEachIndexed { index, match ->
                         append(index + 1).append(". ")
-                        append(match.sentence).append("\\n")
+                        append(match.sentence).append("\n")
                         match.sources.forEach { source ->
-                            append("   — ").append(source.title).append(": ").append(source.url).append("\\n")
+                            append("   — ").append(source.title).append(": ").append(source.url).append("\n")
                         }
                     }
                 } else if (pageEvidence.size > 1) {
-                    append("\\nТочных повторяющихся предложений между загруженными страницами не обнаружено. Это не исключает пересказ, перевод или смысловое совпадение.\\n")
+                    append("\nТочных повторяющихся предложений между загруженными страницами не обнаружено. Это не исключает пересказ, перевод или смысловое совпадение.\n")
                 }
                 if (articles.isFailure) {
                     append("\nWikipedia: сервис временно недоступен; остальные источники обработаны независимо.\n")

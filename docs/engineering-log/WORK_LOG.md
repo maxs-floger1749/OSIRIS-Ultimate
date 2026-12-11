@@ -81,3 +81,6 @@ class BingRssSearchClientTest {
 - Tests: added coverage for cross-host repetition, www normalization, provenance retention, same-host mirrors, and short-text rejection. Source construction checks passed; Android CI is still required for compilation and runtime verification.
 - Regression guard: never label repeated text as corroboration; it may indicate copied/syndicated material. Keep source URLs attached to every reported match.
 - Remaining risk: exact text matching misses paraphrases, translations, and semantic agreement; it is a limited provenance diagnostic, not claim-level fact checking.
+
+
+- Follow-up correction before CI completion: source inspection found over-escaped Kotlin regex/newline literals in the new overlap-signal implementation. Corrected the literals so sentence splitting uses whitespace/newline boundaries and report output uses real line breaks. This is a source-generation escaping correction; rerun Android CI is the verification gate.

@@ -53,14 +53,14 @@ internal fun findRepeatedEvidenceSentences(
 }
 
 private fun splitEvidenceSentences(text: String): List<String> =
-    text.split(Regex("(?<=[.!?])\\\\s+|\\\\n+"))
+    text.split(Regex("(?<=[.!?])\\s+|\\n+"))
         .map { it.trim() }
         .filter { it.length in MIN_SENTENCE_CHARS..MAX_SENTENCE_CHARS }
 
 private fun normalizeEvidenceSentence(sentence: String): String =
     sentence.lowercase()
-        .replace(Regex("[^\\\\p{L}\\\\p{N}]+"), " ")
-        .replace(Regex("\\\\s+"), " ")
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+        .replace(Regex("\\s+"), " ")
         .trim()
 
 private const val MIN_SENTENCE_CHARS = 80
