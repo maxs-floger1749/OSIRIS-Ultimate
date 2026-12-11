@@ -215,3 +215,13 @@ Only these failures/fixes are documented as verified from the repository history
 
 
 - Consent review after enabling page fetch: expanded both research confirmation dialogs and the persisted permission scope to disclose that up to two discovered HTTPS pages are requested and that those websites receive connection metadata (such as the network IP address). Updated command help so the consent text, persisted scope, and actual fetch behavior stay aligned.
+
+
+### 2026-12-12 — Fix Android CI Kotlin Charset compile error
+
+- Pre-work check: reread the engineering log and confirmed branch head, PR #1 and main. Retrieved both Android workflow job logs for commit 9d977db. Push and PR Android CI both failed during Kotlin compilation at SafeWebPageFetcher.kt:80.
+- Root cause: Kotlin's ByteArray.toString overload accepts a Charset, but the new fetcher passed Charsets.UTF_8.name() (a String). This differs from ByteArrayOutputStream.toString(String), which does accept a charset name.
+- Fix: pass Charsets.UTF_8 directly to ByteArray.toString.
+- Verification: source anchor confirms the incorrect overload was replaced. New push/PR Android CI runs must validate compile, tests, lint, APK build, native runtime packaging and emulator smoke tests. The failing commit's Android CI is explicitly recorded as failed; no success is claimed.
+- Regression guard: distinguish ByteArray.toString(Charset) from ByteArrayOutputStream.toString(String); run Android compilation after introducing byte decoding code.
+- Files: app/src/main/java/com/osiris/ultimate/SafeWebPageFetcher.kt, docs/engineering-log/WORK_LOG.md.

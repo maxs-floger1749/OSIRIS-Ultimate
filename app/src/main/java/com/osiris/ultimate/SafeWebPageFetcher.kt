@@ -77,7 +77,7 @@ internal class SafeWebPageFetcher(
                 }
                 output.toByteArray()
             }
-            val html = bytes.toString(Charsets.UTF_8.name())
+            val html = bytes.toString(Charsets.UTF_8)
             return extract(html, url.toString())
         }
     }
