@@ -37,14 +37,8 @@ jobs:
         run: |
           set -euo pipefail
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          echo "Android SDK root: $SDK_ROOT"
           SDKMANAGER="$(find "$SDK_ROOT" -type f -name sdkmanager -print -quit)"
-          if [ -z "$SDKMANAGER" ]; then
-            echo "::error::sdkmanager was not found under $SDK_ROOT"
-            find "$SDK_ROOT" -maxdepth 4 -type d -print | head -100 || true
-            exit 1
-          fi
-          echo "Found sdkmanager: $SDKMANAGER"
+          test -n "$SDKMANAGER"
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
@@ -53,7 +47,7 @@ jobs:
       - name: Install Android SDK packages
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
           yes | sdkmanager --licenses || true
           sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
 
@@ -61,9 +55,22 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build OSIRIS debug APK
-        run: bash ./gradlew --no-daemon --stacktrace :app:assembleDebug
+        shell: bash
+        run: |
+          set -o pipefail
+          bash ./gradlew --no-daemon --stacktrace :app:assembleDebug 2>&1 | tee gradle.log
+
+      - name: Upload gradle log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OSIRIS-gradle-log
+          path: gradle.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload debug APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: OSIRIS-debug-apk
