@@ -21,7 +21,6 @@ jobs:
     name: Build debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
-
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -30,7 +29,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
       - name: Locate Android SDK tools
         shell: bash
@@ -62,10 +61,12 @@ jobs:
           bash ./gradlew --no-daemon --stacktrace :app:assembleDebug 2>&1 | tee "$GITHUB_WORKSPACE/gradle.log"
           EXIT_CODE=${PIPESTATUS[0]}
           if [ "$EXIT_CODE" -ne 0 ]; then
-            echo "### Gradle Failure Tail" >> "$GITHUB_STEP_SUMMARY"
-            echo '```' >> "$GITHUB_STEP_SUMMARY"
-            tail -n 60 "$GITHUB_WORKSPACE/gradle.log" >> "$GITHUB_STEP_SUMMARY" || true
-            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo "### Gradle Failure Tail"
+              echo '```'
+              tail -n 60 "$GITHUB_WORKSPACE/gradle.log" || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$EXIT_CODE"
 
